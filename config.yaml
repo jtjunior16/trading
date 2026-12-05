@@ -7,3 +7,7 @@ project:
 data:
   raw_dir: data/raw
   processed_dir: data/processed   # saved tables use Parquet
+
+alpaca:
+  paper: true      # true = paper account (fake money); false = live. Picks the trading URLs.
+  feed: iex        # market data feed: iex (free) or sip (paid plan)
