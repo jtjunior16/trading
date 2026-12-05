@@ -1,0 +1,29 @@
+[project]
+name = "trading"
+version = "0.1.0"
+description = "Load stock market data from the Alpaca Trading API, backtest strategies, and track a portfolio."
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "pandas>=3.1.2",
+    "psycopg[binary]>=3.3.9",
+    "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",
+    "sqlalchemy>=2.1.10",
+]
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
