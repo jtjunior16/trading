@@ -1,4 +1,4 @@
-<!-- universal-rules v1.5 · 2026-12-04 · source: project-format-toolkit plugin, skills/project-starter/templates/universal-rules.md -->
+<!-- universal-rules v1.7 · 2026-12-04 · source: project-format-toolkit plugin, skills/project-starter/templates/universal-rules.md -->
 # Universal rules
 
 These rules apply to every project. Each one is tagged with a tier and how it is enforced.
@@ -40,14 +40,15 @@ These rules apply to every project. Each one is tagged with a tier and how it is
 - **The PR title is a Conventional Commit** (`type: summary`), because it becomes the commit on main. `[Rule · Gate: CI checks the title]`
 - **Claude may merge once CI passes:** `gh pr checks --watch`, then `gh pr merge --squash --delete-branch`. Then `git switch main && git pull --ff-only`. `[Default · Permission: allow]`
 - **Every PR description starts with `## What` and `## Why`.** A reader should only need to read further for detail. `[Rule · Judgment]`
+- **Every PR updates `STATUS.md`** (and the journal) on its branch before `gh pr create`, so main's STATUS is current after every merge (§4). `[Rule · Both: CI fails a PR that doesn't touch STATUS.md unless it has the skip-status label; pr-reviewer checks the content]`
 - **PR template:** B Standard (What · Why · How tested · Risks & rollback). Data projects use C Data (What · Why · Data impact · Validation · Rollback). `[Default · Judgment, reviewed by pr-reviewer]`
 - **GitHub Issues and issue templates are off.** Enable them per project. If issues are on, reference them in commits. `[Project specific]`
 
 ## 4. Project logs
 - **`docs/decisions.md`:** whenever a decision is made, append (newest first) what was asked, what we chose and why. `[Rule · Judgment]`
 - **`docs/journal.md`:** append (newest first) as work happens. `[Rule · Judgment]`
-- **`STATUS.md`:** overwrite at shutdown with current state, next steps and open questions. CLAUDE.md imports it. `[Rule · Both: /save-state + SessionStart staleness warning]`
-- **`STATUS.md` and the logs travel with the work:** commit them on the current branch so they land with its PR. With no branch in progress, use `docs/save-state-<date>`. `[Rule · Judgment]`
+- **`STATUS.md`:** a snapshot of current state, unfinished work, next steps and open questions. CLAUDE.md imports it. **Overwrite it in every PR, before opening the PR,** written as it will read once the PR merges ("v1.4 shipped (#12)", not "awaiting CI"). At shutdown, `/save-state` rewrites it only if something changed since the last PR. `[Rule · Both: CI check on PRs + /save-state + SessionStart warning when commits were made after the last save or the save is more than 7 days old]`
+- **`STATUS.md` and the logs travel with the work:** commit them on the current branch so they land with its PR. A separate `docs/save-state-<date>` PR is only for STATUS changes with no branch in progress (new next steps or open questions after the last merge). Never open one when nothing changed. `[Rule · Judgment]`
 - **Out-of-scope bugs: fix them now, in sequence.** Announce the bug in one line. Commit WIP on the current branch, branch `fix/<bug>` from main, fix it, PR, merge, then switch back and rebase the current branch onto main. Mention the fix in the summary. `[Rule · Judgment]`
 
 ## 5. Secrets, config and data
@@ -67,7 +68,7 @@ Override any of these in CLAUDE.md under "Project specifics", and log the reason
 - **pytest** for tests. `[Default · Gate via CI]`
 - **PostgreSQL 16 via Docker Compose** (`docker-compose.yml` in the repo, credentials from `.env`). `[Default · Judgment]`
 - **Schema changes via Alembic migrations, never ad-hoc DDL.** Use commit type `data:` and PR template C. Warehouse projects use dbt instead. `[Default · Judgment]`
-- **GitHub Actions CI on push to main and on PRs:** `uv sync` → PR title check (PRs only) → gitleaks → ruff → pytest against a `postgres:16` service container. `[Default · Gate]`
+- **GitHub Actions CI on push to main and on PRs:** `uv sync` → PR title and STATUS.md checks (PRs only) → gitleaks → ruff → pytest against a `postgres:16` service container. `[Default · Gate]`
 - **Deploy target:** none unless the project specifies one. `[Project specific]`
 
 ## 7. Sessions and commands
@@ -76,7 +77,7 @@ Plugin commands are namespaced as `/project-format-toolkit:<name>`. Trigger phra
 | Command | Trigger phrases | What it does |
 |---|---|---|
 | `/project-format-toolkit:start` | "start session", "state check", "where were we" | Reads STATUS.md, shows commits since the last save, checks Postgres, tests, git hooks and blank `.env` keys, lists open branches and PRs, offers to resume one, then prints this list |
-| `/project-format-toolkit:save-state` | "save state", "I have to go", "shutdown", "wrap up" | Commits finished work, handles unfinished work per §2, overwrites STATUS.md, appends to the journal, pushes |
+| `/project-format-toolkit:save-state` | "save state", "I have to go", "shutdown", "wrap up" | Commits finished work, handles unfinished work per §2, rewrites STATUS.md if it changed since the last PR, appends to the journal, pushes |
 | `/project-format-toolkit:toolkit` | "what commands do I have?" | Prints this section |
 | `/project-format-toolkit:build` | "build this with the team", "use the agent team" | Runs the agents for one change: architect plans, you approve, coder/test-writer/designer build in parallel, pr-reviewer and security-scanner review (max 2 fix rounds), then PR, scribe logs, CI and squash-merge. Stops and asks on any blocker |
 | `/project-format-toolkit:sync-rules` | (explicit only) | Updates this file and the copied gate scripts to the installed project-format-toolkit version |

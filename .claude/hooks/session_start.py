@@ -4,10 +4,15 @@
 The floor under /project-format-toolkit:start (the judgment layer). It warns; it never blocks.
 """
 
+from __future__ import annotations
+
 import os
 import re
 import subprocess
 import sys
+from datetime import date
+
+STALE_DAYS = 7
 
 
 def git(*args: str, cwd: str) -> str:
@@ -16,6 +21,23 @@ def git(*args: str, cwd: str) -> str:
         return r.stdout.strip() if r.returncode == 0 else ""
     except Exception:
         return ""
+
+
+def status_age_date(root: str) -> date | None:
+    """Date STATUS.md was last saved: its "_Last saved:" line, else its last git commit."""
+    try:
+        with open(os.path.join(root, "STATUS.md"), encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                m = re.match(r"_Last saved: (\d{4}-\d{2}-\d{2})", line)
+                if m:
+                    return date.fromisoformat(m.group(1))
+    except (OSError, ValueError):
+        pass
+    try:
+        out = git("log", "-1", "--format=%cd", "--date=short", "--", "STATUS.md", cwd=root)
+        return date.fromisoformat(out) if out else None
+    except ValueError:
+        return None
 
 
 def main() -> None:
@@ -34,6 +56,17 @@ def main() -> None:
                     f"⚠️ {n} commit(s) since STATUS.md was last saved. "
                     "The last session may not have run /project-format-toolkit:save-state."
                 )
+        try:
+            saved = status_age_date(root)
+            if saved:
+                age = (date.today() - saved).days
+                if age > STALE_DAYS:
+                    notes.append(
+                        f"⚠️ STATUS.md was last saved {age} days ago ({saved.isoformat()}). "
+                        "It may be out of date: run /project-format-toolkit:start to review it."
+                    )
+        except Exception:
+            pass
     else:
         notes.append("⚠️ STATUS.md is missing.")
 
