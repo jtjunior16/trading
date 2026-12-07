@@ -1,6 +1,14 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-07: S&P 500 membership storage, renames in config, certifi for HTTPS
+Asked: How to store the rebuilt membership, handle tickers renamed while in the index, and fetch Wikipedia reliably?
+Chose:
+- Two tables, fully replaced on each load: `sp500_changes` (the parsed changes table, for auditing) and `sp500_membership` (periods [start_date, end_date), NULL start = before the first recorded change, NULL end = current member).
+- Renames as a hand-maintained map in `config.yaml` (`sp500.ticker_renames`), applied to added tickers. The loader lists unmatched additions/removals as anomalies to review.
+- Fetch over HTTPS with certifi's CA bundle, with verification on.
+Why: Wikipedia history gets corrected, so a full replace keeps the tables in step with the source. Wikipedia doesn't record renames as index changes (FB was added in 2013 but is META today), and there is no free rename feed before ~2019, so a short reviewed list is the reliable option; with 16 entries there are no anomalies since 2016. Python's default SSL context on Windows also loads the OS certificate store, where an expired root broke Wikipedia's chain; certifi's current bundle verifies it correctly.
+
 ## 2026-12-07: Own vectorized backtest engine, with delisting returns
 Asked: Use a backtesting library (backtrader, vectorbt, ...) or write our own?
 Chose: A small own engine (`src/trading/backtest.py`): daily, long-only, close-to-close, strategies supply target weights. Built for the stock universe from day one: one-day execution lag in the engine, a point-in-time `tradable` mask, delisting exits, gaps carried at the last price. Defaults: 5 bps per trade, 0% on cash, delisting return -30% unless a symbol-specific one is given (cash merger premium, -1.0 for worthless removals).

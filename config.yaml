@@ -25,3 +25,27 @@ universe:
   international: [EFA, EEM]
   bonds: [TLT, IEF, SHY, LQD, HYG]
   commodities: [GLD, SLV, USO, DBC]
+
+# Phase 2 universe: S&P 500 membership history, rebuilt from Wikipedia (trading.sp500).
+sp500:
+  # Wikipedia's changes table uses the ticker at the time of each change and doesn't
+  # record renames. Map a ticker added under an old name to the one it was later
+  # removed under, or has today. `python -m trading.load_sp500` lists unmatched
+  # additions as anomalies; add entries here when they turn out to be renames.
+  ticker_renames:
+    SATS: ECHO     # EchoStar
+    CDAY: DAY      # Ceridian -> Dayforce
+    FLT: CPAY      # FleetCor -> Corpay
+    RE: EG         # Everest Re -> Everest Group
+    UA.C: UA       # Under Armour class C took the UA ticker...
+    UA: UAA        # ...and class A became UAA
+    FB: META
+    PCLN: BKNG     # Priceline -> Booking Holdings
+    HRS: LHX       # Harris -> L3Harris
+    COG: CTRA      # Cabot Oil & Gas -> Coterra
+    JEC: J         # Jacobs
+    KORS: CPRI     # Michael Kors -> Capri
+    DLPH: APTV     # Delphi Automotive -> Aptiv
+    LUK: JEF       # Leucadia -> Jefferies
+    TSO: ANDV      # Tesoro -> Andeavor
+    WLP: ELV       # WellPoint -> Anthem -> Elevance

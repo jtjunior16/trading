@@ -2,6 +2,9 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-07
+- Rebuilt S&P 500 membership from Wikipedia (`python -m trading.load_sp500`): 503 current members, 416 changes, 888 periods, 727 tickers members at some point since 2016. Members per business day since 2016: 503-507; the 506-507 days are spin-offs (Fox, Carrier/Otis, Vontier, Organon, Constellation) that S&P holds alongside the parent for a day or more.
+- 30 anomalies on the first pass, nearly all renames (FB->META, PCLN->BKNG, CDAY->DAY ...). After 16 rename entries in config.yaml, 13 remain, all before 2016. Also fixed: Cboe's ticker uses a `{{BZX link|...}}` template, and one 2013 row had stray `|` characters.
+- Gotcha: urllib on Windows failed Wikipedia with "certificate has expired" while curl worked. Cause: Python's default context loads the Windows store with an expired root. Fixed by verifying with certifi's bundle.
 - Delisted-data check (read-only API calls): Alpaca serves bars for delisted tickers back to 2016 (SIVB, FRC, BBBY, TWTR, ATVI, CELG, XLNX, WORK) but its inactive-asset list misses most of them (19,133 inactive, 85% OTC). Corporate actions list mergers with deal terms (TWTR cash merger at 54.20 vs last close 53.70) but are near-empty before 2020; worthless removals only from 2023.
 - Ticker trap: META returns Facebook's history back to 2016, while FB returns Meta until 2022-06-08 and then a different security that reused the ticker. Ticker histories need start/end bounds.
 - Wikipedia S&P 500 pages parse fine via `action=raw`: 502 current members (with GICS sector, CIK), 417 dated changes (251 since 2016).
