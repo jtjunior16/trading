@@ -8,7 +8,7 @@ import pytest
 import sqlalchemy as sa
 
 from trading.alpaca_bars import COLUMNS
-from trading.data import load_prices
+from trading.data import load_membership, load_prices
 from trading.load_bars import upsert_bars
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -55,3 +55,19 @@ def test_load_prices_date_filter(conn):
 def test_load_prices_rejects_bad_field(conn):
     with pytest.raises(ValueError):
         load_prices(conn, ["ZZA"], field="close; DROP TABLE daily_bars")
+
+
+def test_load_membership_since(conn):
+    conn.execute(sa.text("DELETE FROM sp500_membership"))
+    conn.execute(
+        sa.text(
+            "INSERT INTO sp500_membership (symbol, start_date, end_date, name) VALUES "
+            "('OLDX', NULL, '2015-06-01', 'Old'), ('MIDX', '2014-01-02', '2018-03-01', 'Mid'), "
+            "('NOWX', '2019-01-02', NULL, 'Now')"
+        )
+    )
+    df = load_membership(conn, since=date(2016, 1, 1))
+    assert df["symbol"].tolist() == ["MIDX", "NOWX"]
+    assert df.loc[1, "end_date"] is None
+    assert df.loc[0, "end_date"] == date(2018, 3, 1)
+    assert len(load_membership(conn)) == 3

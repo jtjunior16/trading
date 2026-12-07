@@ -46,3 +46,20 @@ def load_prices(
     if symbols is not None:
         wide = wide.reindex(columns=list(symbols))
     return wide.sort_index()
+
+
+def load_membership(conn: sa.Connection | sa.Engine, since: date | None = None) -> pd.DataFrame:
+    """S&P 500 membership periods (symbol, start_date, end_date, name), [start, end).
+
+    `since` keeps only periods still open on or after that date. Dates are
+    `datetime.date`, None for open ends.
+    """
+    sql = "SELECT symbol, start_date, end_date, name FROM sp500_membership"
+    params: dict = {}
+    if since is not None:
+        sql += " WHERE end_date IS NULL OR end_date > :since"
+        params["since"] = since
+    df = pd.read_sql(sa.text(sql + " ORDER BY symbol, start_date"), conn, params=params)
+    for col in ("start_date", "end_date"):
+        df[col] = df[col].astype(object).where(df[col].notna(), None)
+    return df

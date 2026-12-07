@@ -1,6 +1,15 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-07: One price history per S&P 500 company: stitch old tickers, bound by runs
+Asked: Alpaca serves bars by ticker as of each date, so renamed companies have their early history under an old ticker and delisted companies' tickers get reused by other securities (APC, CAM, NFX, FB). How should member bars be loaded?
+Chose:
+- Store each member's bars under its membership symbol. Fill history before a ticker change from the old ticker (`sp500.predecessor_tickers` in config.yaml, plus every `ticker_renames` entry inverted). The switch is the start of the member's latest unbroken run of bars, or an explicit date in config when the new ticker carried another security without a gap (CTRA was Contura Energy until 2021).
+- Adjusted prices of a stitched segment are scaled so the seam day's return is zero. Raw prices stay as traded.
+- Keep only runs of bars (split at gaps over 20 sessions) that overlap a membership period, and at most 63 sessions after a member's last removal.
+- Fetch predecessor tickers one per request. Each batch is replaced in one transaction (delete, then insert), so rows dropped by these rules don't linger.
+Why: Bounding bars exactly at the removal date would make the engine treat every company that left the index but kept trading as delisted, at -30%. Runs with a tail cap keep real exit prices for monthly and quarterly rebalances while dropping later ticker reuse. A rename often coincides with a merger ratio or spin-off (Praxair to Linde at 1.45 shares) that the two tickers' adjustment factors don't reconcile, so a computed seam could invent a 20% move; a zero-return seam costs one day of real return. Alpaca drops an old ticker's bars when its successor is in the same request (DLPH with APTV). Not stitched: Paramount (Alpaca's PARA history before 2025 is another, penny-priced security).
+
 ## 2026-12-07: S&P 500 membership storage, renames in config, certifi for HTTPS
 Asked: How to store the rebuilt membership, handle tickers renamed while in the index, and fetch Wikipedia reliably?
 Chose:
