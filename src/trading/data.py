@@ -1,0 +1,48 @@
+"""Read market data from Postgres into the shapes backtests use."""
+
+from collections.abc import Sequence
+from datetime import date
+
+import pandas as pd
+import sqlalchemy as sa
+
+FIELDS = ("open", "high", "low", "close", "volume", "vwap")
+
+
+def load_prices(
+    conn: sa.Connection | sa.Engine,
+    symbols: Sequence[str] | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    adjustment: str = "all",
+    field: str = "close",
+) -> pd.DataFrame:
+    """Wide price table: one row per date, one column per symbol, NaN where no bar.
+
+    `adjustment="all"` (split + dividend adjusted) is right for return calculations.
+    `end` is inclusive. `symbols=None` loads every symbol in the table.
+    """
+    if field not in FIELDS:
+        raise ValueError(f"field must be one of {FIELDS}, got {field!r}")
+    if adjustment not in ("raw", "all"):
+        raise ValueError(f"adjustment must be 'raw' or 'all', got {adjustment!r}")
+    sql = f"SELECT date, symbol, {field} AS value FROM daily_bars WHERE adjustment = :adj"
+    params: dict = {"adj": adjustment}
+    if symbols is not None:
+        sql += " AND symbol = ANY(:symbols)"
+        params["symbols"] = list(symbols)
+    if start is not None:
+        sql += " AND date >= :start"
+        params["start"] = start
+    if end is not None:
+        sql += " AND date <= :end"
+        params["end"] = end
+    long = pd.read_sql(sa.text(sql), conn, params=params)
+    if long.empty:
+        return pd.DataFrame(columns=list(symbols or []), dtype=float)
+    wide = long.pivot(index="date", columns="symbol", values="value").astype(float)
+    wide.index = pd.DatetimeIndex(wide.index, name="date")
+    wide.columns.name = None
+    if symbols is not None:
+        wide = wide.reindex(columns=list(symbols))
+    return wide.sort_index()
