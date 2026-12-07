@@ -1,6 +1,16 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-07: Own vectorized backtest engine, with delisting returns
+Asked: Use a backtesting library (backtrader, vectorbt, ...) or write our own?
+Chose: A small own engine (`src/trading/backtest.py`): daily, long-only, close-to-close, strategies supply target weights. Built for the stock universe from day one: one-day execution lag in the engine, a point-in-time `tradable` mask, delisting exits, gaps carried at the last price. Defaults: 5 bps per trade, 0% on cash, delisting return -30% unless a symbol-specific one is given (cash merger premium, -1.0 for worthless removals).
+Why: At daily frequency a backtest is weights x next-day returns minus costs, about 150 lines we can fully test, versus a library's own data model and hidden behavior. The lag lives in the engine so no strategy can introduce lookahead. -30% is a common conservative assumption for performance-related delistings when the actual outcome is unknown, which matters for 2016-2019 where Alpaca's corporate-actions data is thin.
+
+## 2026-12-07: Phase 2 universe from S&P 500 membership history (Wikipedia)
+Asked: Alpaca has bars for delisted stocks but no reliable list of them. Where does the point-in-time stock universe come from?
+Chose: Option B: S&P 500 membership by date, rebuilt from Wikipedia ("List of S&P 500 companies" for current members with GICS sector and CIK; "Historical components of the S&P 500" for dated additions/removals). Prices from Alpaca; Alpaca corporate actions for merger terms. Rejected for now: A (Alpaca only: misses many 2016-2019 delistings and bankruptcies) and C (paid security master, ~$30-50+/month), which stays the route for small/up-and-coming stocks later.
+Why: Free, largely survivorship-free for large caps, and the delisted names (SIVB, FRC, SBNY, TWTR, ATVI, CELG, XLNX) are all in the changes table. Validation: rebuilt membership must stay near 500 names on every date since 2016.
+
 ## 2026-12-07: Sync universal rules to v1.7 (STATUS.md in every PR)
 Asked: Update the copied project-format-toolkit rules and hooks from v1.5 to v1.7.
 Chose: Take v1.7 as is, and add its new CI step by hand (ci.yml isn't a synced file): PRs fail unless they touch STATUS.md or carry the `skip-status` label. Created the `skip-status` label on GitHub.
