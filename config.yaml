@@ -10,4 +10,18 @@ data:
 
 alpaca:
   paper: true      # true = paper account (fake money); false = live. Picks the trading URLs.
-  feed: iex        # market data feed: iex (free) or sip (paid plan)
+  # Market data feed. sip = consolidated tape (all US venues). The free plan serves
+  # historical SIP bars (only the latest 15 minutes are restricted); iex has no data
+  # before ~2020 and only ~2-3% of volume. See docs/decisions.md (2026-12-07).
+  feed: sip
+  start_date: 2016-01-01   # first day of history to load
+
+# Phase 1 universe: ETFs grouped by role. The loader loads every symbol in every group.
+# Groups are labels for humans and later analysis; add or remove symbols freely.
+universe:
+  broad_index: [SPY, QQQ, IWM, DIA, VTI, MDY]
+  style_factor: [VTV, VUG, IWD, IWF, MTUM, QUAL, USMV]
+  sectors: [XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY]
+  international: [EFA, EEM]
+  bonds: [TLT, IEF, SHY, LQD, HYG]
+  commodities: [GLD, SLV, USO, DBC]
