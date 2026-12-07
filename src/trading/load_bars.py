@@ -1,23 +1,41 @@
-"""Load daily bars for the configured universe from Alpaca into Postgres.
+"""Load daily bars for the ETF universe and every S&P 500 member since start_date.
 
 Run: uv run --env-file .env python -m trading.load_bars
 
-Phase 1 reloads the full history (raw and adjusted) on every run and upserts
-it, because adjusted prices change retroactively after each dividend or split.
-Only completed sessions are loaded: the range ends yesterday, New York time.
+Every run reloads the full history (raw and adjusted), because adjusted prices
+change retroactively after each dividend or split. Each batch of symbols is
+replaced in one transaction: old rows deleted, new rows inserted. Only completed
+sessions are loaded: the range ends yesterday, New York time.
+
+ETFs (config.yaml `universe`) are loaded as Alpaca serves them. S&P 500 members
+(the sp500_membership table, see trading.load_sp500) are stitched to their
+predecessor tickers and bounded to bar runs that overlap their membership
+(trading.stock_bars). The run ends with checks: tickers with no bars, runs
+dropped as belonging to another security, and per-day member price coverage.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pandas as pd
 import sqlalchemy as sa
+import yaml
 from alpaca.data.historical import StockHistoricalDataClient
 from sqlalchemy.dialects.postgresql import insert
 
-from trading.alpaca_bars import ADJUSTMENTS, MARKET_TZ, fetch_daily_bars
-from trading.config import load_settings, require_env
+from trading.alpaca_bars import ADJUSTMENTS, COLUMNS, MARKET_TZ, fetch_daily_bars
+from trading.config import CONFIG_PATH, load_settings, require_env
+from trading.data import load_membership
+from trading.load_sp500 import load_renames
+from trading.stock_bars import (
+    Predecessors,
+    bound_to_membership,
+    coverage,
+    stitch_predecessors,
+)
 
 CHUNK_ROWS = 5000
+BATCH_SYMBOLS = 100  # symbols per Alpaca request and per transaction
+MIN_COVERAGE = 0.99  # report days where fewer members than this had a bar
 
 daily_bars = sa.Table(
     "daily_bars",
@@ -53,6 +71,44 @@ def upsert_bars(conn: sa.Connection, bars: pd.DataFrame) -> int:
     return len(records)
 
 
+def replace_bars(conn: sa.Connection, symbols: list[str], bars: pd.DataFrame) -> int:
+    """Delete every bar for `symbols`, then insert `bars`. Run inside a transaction."""
+    conn.execute(sa.text("DELETE FROM daily_bars WHERE symbol = ANY(:s)"), {"s": list(symbols)})
+    return upsert_bars(conn, bars)
+
+
+def load_predecessors() -> Predecessors:
+    """Member symbol -> (earlier Alpaca ticker, switch date or None), newest first.
+
+    `sp500.predecessor_tickers` entries are either a list of tickers (switch
+    found automatically) or a mapping of ticker to switch date. Every
+    `sp500.ticker_renames` entry is added inverted (old ticker fills the new
+    one) unless the symbol already has an explicit entry.
+    """
+    raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
+    extra = (raw.get("sp500") or {}).get("predecessor_tickers") or {}
+    result: Predecessors = {}
+    for sym, olds in extra.items():
+        pairs = olds.items() if isinstance(olds, dict) else ((t, None) for t in olds)
+        result[str(sym).upper()] = [(str(t).upper(), _as_date(d)) for t, d in pairs]
+    for old, new in load_renames().items():
+        if new not in result:
+            result[new] = [(old, None)]
+    return result
+
+
+def _as_date(value) -> date | None:
+    if value is None or isinstance(value, date):
+        return value
+    return date.fromisoformat(str(value))
+
+
+def fetch_both(client, symbols, start: date, end: date, feed: str) -> pd.DataFrame:
+    frames = [fetch_daily_bars(client, symbols, start, end, adj, feed) for adj in ADJUSTMENTS]
+    frames = [f for f in frames if not f.empty]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COLUMNS)
+
+
 def main() -> None:
     settings = load_settings()
     client = StockHistoricalDataClient(
@@ -60,28 +116,71 @@ def main() -> None:
     )
     engine = sa.create_engine(require_env("DATABASE_URL"))
     today = datetime.now(MARKET_TZ).date()
-    symbols = settings.symbols
+    start, feed = settings.start_date, settings.feed
+    periods = load_membership(engine, since=start)
+    etfs = settings.symbols
+    members = sorted(set(periods["symbol"]) - set(etfs))
+    predecessors = load_predecessors()
     print(
-        f"Loading {len(symbols)} symbols, {settings.start_date} to before {today}, "
-        f"feed={settings.feed}"
+        f"Loading {len(etfs)} ETFs and {len(members)} S&P 500 members, "
+        f"{start} to before {today}, feed={feed}"
     )
 
-    summary = {}
-    for adjustment in ADJUSTMENTS:
-        bars = fetch_daily_bars(
-            client, symbols, settings.start_date, today, adjustment, settings.feed
-        )
-        with engine.begin() as conn:
-            n = upsert_bars(conn, bars)
-        print(f"  {adjustment}: {n} rows upserted")
-        summary[adjustment] = bars.groupby("symbol")["date"].agg(["count", "min", "max"])
+    etf_bars = fetch_both(client, etfs, start, today, feed)
+    with engine.begin() as conn:
+        n = replace_bars(conn, etfs, etf_bars)
+    print(f"  ETFs: {n} rows")
+    calendar = pd.DatetimeIndex(sorted(etf_bars["date"].unique()))
 
-    raw = summary["raw"]
-    missing = sorted(set(symbols) - set(raw.index))
-    print("\nRaw bars per symbol:")
-    print(raw.rename(columns={"count": "bars", "min": "first", "max": "last"}).to_string())
-    if missing:
-        print(f"\nNo bars returned for: {', '.join(missing)}")
+    # One request per predecessor ticker: Alpaca drops an old ticker's bars when its
+    # successor is in the same request (DLPH with APTV).
+    olds_needed = sorted({t for s in members for t, _ in predecessors.get(s, [])})
+    pred_bars = pd.concat(
+        [fetch_both(client, [t], start, today, feed) for t in olds_needed], ignore_index=True
+    )
+    print(f"  predecessor tickers: {len(olds_needed)}, {len(pred_bars)} rows fetched")
+
+    kept_days, dropped, own_missing, total = [], [], [], 0
+    for i in range(0, len(members), BATCH_SYMBOLS):
+        batch = members[i : i + BATCH_SYMBOLS]
+        olds = {s: predecessors[s] for s in batch if s in predecessors}
+        bars = fetch_both(client, batch, start, today, feed)
+        own_missing += sorted(set(batch) - set(bars["symbol"]))
+        mine = pred_bars[pred_bars["symbol"].isin({t for ts in olds.values() for t, _ in ts})]
+        bars = pd.concat([bars, mine], ignore_index=True)
+        bars = stitch_predecessors(bars, olds, calendar)
+        bars = bars[bars["symbol"].isin(batch)]
+        bars, cut = bound_to_membership(bars, periods, calendar)
+        with engine.begin() as conn:
+            total += replace_bars(conn, batch, bars)
+        raw = bars[bars["adjustment"] == "raw"]
+        kept_days.append(raw[["symbol", "date"]])
+        dropped.append(cut)
+        print(f"  members {i + 1}-{i + len(batch)}: {total} rows so far", flush=True)
+
+    report(periods, members, pd.concat(kept_days), pd.concat(dropped), own_missing, calendar)
+
+
+def report(periods, members, kept_days, dropped, own_missing, calendar) -> None:
+    loaded = set(kept_days["symbol"])
+    print(f"\nMembers with bars: {len(loaded)} of {len(members)}")
+    if own_missing:
+        print(f"No bars under their own ticker: {', '.join(own_missing)}")
+    none = sorted(set(members) - loaded)
+    if none:
+        print(f"No bars kept at all: {', '.join(none)}")
+    if len(dropped):
+        print(f"\nBars dropped (outside membership or past the tail cap): {len(dropped)}")
+        print(dropped.to_string(index=False))
+    daily, missing = coverage(periods, kept_days, calendar)
+    low = daily[daily["share"] < MIN_COVERAGE]
+    print(
+        f"\nMember price coverage per trading day: min {daily['share'].min():.1%}, "
+        f"mean {daily['share'].mean():.2%}; {len(low)} days below {MIN_COVERAGE:.0%}"
+    )
+    if len(missing):
+        print("Member-days without a bar, by symbol:")
+        print(missing.head(25).to_string())
 
 
 if __name__ == "__main__":

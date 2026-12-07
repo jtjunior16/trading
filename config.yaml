@@ -49,3 +49,19 @@ sp500:
     LUK: JEF       # Leucadia -> Jefferies
     TSO: ANDV      # Tesoro -> Andeavor
     WLP: ELV       # WellPoint -> Anthem -> Elevance
+  # Earlier Alpaca tickers for a member, newest first. Alpaca keeps a company's bars
+  # before a ticker change under the old ticker; trading.load_bars fills each member's
+  # history with them. Give a list (the switch is found from the bars: the start of the
+  # member's latest unbroken run), or map ticker -> first date of the member's own
+  # ticker when its earlier bars belong to another security. Every ticker_renames
+  # entry is used this way automatically (COG fills CTRA) unless listed here.
+  predecessor_tickers:
+    BBWI: [LB]       # L Brands -> Bath & Body Works (LB was later reused)
+    VTRS: [MYL]      # Mylan -> Viatris
+    LIN: [PX]        # Praxair -> Linde plc
+    TFCFA: [FOXA]    # 21st Century Fox class A (FOXA now belongs to the new Fox)
+    TFCF: [FOX]      # 21st Century Fox class B
+    WLTW: [WTW]      # Willis Towers Watson: Alpaca has only the later ticker
+    CTRA: {COG: 2021-10-04}   # CTRA was Contura Energy's ticker until 2021
+    # Not stitched: SKYD (Paramount). Alpaca's PARA history is another, penny-priced
+    # security, so Paramount has bars only from 2025-08-07.

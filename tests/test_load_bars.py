@@ -8,7 +8,7 @@ import pytest
 import sqlalchemy as sa
 
 from trading.alpaca_bars import COLUMNS
-from trading.load_bars import upsert_bars
+from trading.load_bars import replace_bars, upsert_bars
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL not set")
@@ -66,3 +66,10 @@ def test_raw_and_adjusted_kept_separately(conn):
 
 def test_empty_frame_is_noop(conn):
     assert upsert_bars(conn, pd.DataFrame(columns=COLUMNS)) == 0
+
+
+def test_replace_bars_deletes_rows_not_reloaded(conn):
+    upsert_bars(conn, bars(1.5))
+    one_day = bars(2.0).iloc[:1]
+    assert replace_bars(conn, ["ZZTEST"], one_day) == 1
+    assert [float(c) for c in closes(conn)] == [2.0]
