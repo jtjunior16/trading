@@ -1,12 +1,12 @@
 # CI: runs on every push to main and every PR, on a fresh machine (universal-rules §6).
-# Gates: PR title (PRs only) → secret scan (gitleaks) → lint (ruff) → tests (pytest).
+# Gates: PR title and STATUS.md updated (PRs only) → secret scan (gitleaks) → lint (ruff) → tests (pytest).
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, edited, synchronize, reopened]  # `edited`: re-check when the title changes
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]  # `edited`: title changed; `labeled`: skip-status added
 
 jobs:
   checks:
@@ -39,6 +39,13 @@ jobs:
         run: |
           echo "$TITLE" > "$RUNNER_TEMP/pr-title"
           uv run --no-project python scripts/check_commit_msg.py "$RUNNER_TEMP/pr-title"
+
+      - name: PR updates STATUS.md (universal-rules §4; the skip-status label skips this)
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'skip-status')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only "$BASE...HEAD" | grep -qx STATUS.md || { echo "::error::This PR doesn't update STATUS.md. Update it on the branch, written as it will read after the merge (universal-rules §4), or add the skip-status label."; exit 1; }
 
       - name: Install project
         run: uv sync --locked

@@ -1,6 +1,11 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-07: Sync universal rules to v1.7 (STATUS.md in every PR)
+Asked: Update the copied project-format-toolkit rules and hooks from v1.5 to v1.7.
+Chose: Take v1.7 as is, and add its new CI step by hand (ci.yml isn't a synced file): PRs fail unless they touch STATUS.md or carry the `skip-status` label. Created the `skip-status` label on GitHub.
+Why: STATUS.md had gone stale after PR #1 because it was only rewritten at shutdown. Updating it in each PR keeps main's STATUS current after every merge.
+
 ## 2026-12-07: Store raw and adjusted daily bars, from the SIP feed
 Asked: Which Alpaca feed, and how should split/dividend adjustments be stored?
 Chose:
