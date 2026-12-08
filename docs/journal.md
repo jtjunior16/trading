@@ -2,6 +2,8 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-07
+- First baseline run (`python -m trading.run_baselines`), 2017-02-01 to 2026-12-04, 5 bps per trade: SPY buy-and-hold CAGR 14.3% (vol 18.0%, max DD -33.8%, Sharpe 0.83); 60/40 SPY/IEF 9.2% (10.7%, -21.2%, 0.87); SPY 200-day trend into SHY 7.9% (12.9%, -29.2%, 0.65, 4.1x turnover a year); sector momentum top 3 of 11, 12-1 months, 12.2% (18.6%, -31.2%, 0.71, 5.2x). Over this mostly rising decade nothing beats holding SPY on return; 60/40 has the best Sharpe. The trend filter's monthly check didn't avoid the fast 2020 crash.
+- Gotcha: YAML 1.1 reads a bare `off:` key as the boolean False, so the trend parameter is named `fallback`. A config test checks every parameter name is a string.
 - Loaded Alpaca corporate actions for the 745 member and predecessor tickers: 312 rows (103 cash mergers, 98 stock, 30 stock-and-cash, 81 name changes, no worthless removals); the earliest is 2019-12-09. Gotcha: `CorporateActionsRequest`'s default `limit=1000` caps the total, not a page.
 - Delisting returns (`python -m trading.delistings`): 218 members' bars end early. 125 are the tail cap (0%); of the 93 real ends, 36 come from deal terms (mean +1%), 1 name change, 56 from Wikipedia reasons (54 acquisitions/renames at 0%, SIVB and FRC at -100%), 2 config overrides (BRCM, PCP: no reason on Wikipedia). None fall back to -30%.
 - Equal-weight S&P 500 (monthly, tradable mask) 2016-2026: CAGR 12.4% with a blanket -30% on delistings vs 12.9% with these returns (89 exits). SPY returned 4.27x over the same span vs 3.76x for equal weight.

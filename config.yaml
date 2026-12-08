@@ -70,3 +70,22 @@ sp500:
   delist_returns:
     BRCM: 0.0     # Avago acquired Broadcom Corp (cash and stock), 2016-02-01
     PCP: 0.0      # Berkshire Hathaway paid $235 cash; last close $234.95
+
+# Baseline strategies (trading.strategies), run by `python -m trading.run_baselines`.
+# Each entry: a strategy function and its parameters. Rebalance codes: ME = month end,
+# QE = quarter end, W = weekly, D = daily.
+backtest:
+  cost_bps: 5          # charged on the value traded
+  baselines:
+    spy_buy_and_hold:
+      strategy: buy_and_hold
+      params: {symbol: SPY}
+    sixty_forty:
+      strategy: fixed_mix
+      params: {weights: {SPY: 0.6, IEF: 0.4}, rebalance: ME}
+    spy_trend_200d:
+      strategy: trend
+      params: {symbol: SPY, window: 200, fallback: SHY, rebalance: ME}
+    sector_momentum:
+      strategy: top_momentum
+      params: {symbols: universe.sectors, lookback: 252, skip: 21, top: 3, rebalance: ME}
