@@ -6,14 +6,19 @@ import pytest
 
 from trading.backtest import run_backtest
 from trading.run_baselines import (
+    STOCK_UNIVERSES,
+    StockUniverse,
     common_start,
     load_backtest_config,
     resolve_params,
     run_all,
+    stock_universes_needed,
     symbols_needed,
 )
 from trading.strategies import (
     buy_and_hold,
+    eligible,
+    equal_weight,
     fixed_mix,
     momentum_scores,
     top_momentum,
@@ -123,7 +128,71 @@ def test_project_baselines_config():
     cfg = load_backtest_config()
     assert cfg["cost_bps"] == 5
     names = {spec["strategy"] for spec in cfg["baselines"].values()}
-    assert names == {"buy_and_hold", "fixed_mix", "trend", "top_momentum"}
+    assert names == {"buy_and_hold", "fixed_mix", "trend", "top_momentum", "equal_weight"}
+    for spec in cfg["baselines"].values():
+        assert spec.get("universe") in (None, *STOCK_UNIVERSES)
     # YAML 1.1 reads bare `off`/`on`/`yes` keys as booleans: parameter names must be strings.
     for spec in cfg["baselines"].values():
         assert all(isinstance(k, str) for k in spec.get("params", {}))
+
+
+def members(**cols):
+    """Tradable table: each column True from its (start, end) row positions, [start, end)."""
+    mask = pd.DataFrame(False, index=DATES, columns=list(cols))
+    for sym, (start, end) in cols.items():
+        mask.iloc[start:end, mask.columns.get_loc(sym)] = True
+    return mask
+
+
+def test_eligible_needs_price_and_membership():
+    p = prices(A=np.r_[np.full(10, np.nan), np.ones(len(DATES) - 10)], B=1.0)
+    ok = eligible(p, tradable=members(A=(0, 300), B=(5, 20)))
+    assert ok.A.tolist()[:12] == [False] * 10 + [True] * 2  # no price before day 10
+    assert ok.B.sum() == 15  # member days 5-19 only
+    assert eligible(p).B.all()  # no tradable table: priced is enough
+
+
+def test_equal_weight_over_members_each_month():
+    p = prices(A=1.0, B=1.0, C=1.0)
+    p.iloc[150:, 2] = np.nan  # C's history ends (delisted)
+    t = members(A=(0, 300), B=(60, 300), C=(0, 300))
+    w = equal_weight(p, tradable=t)
+    jan, apr, last = w.iloc[0], w.iloc[3], w.iloc[-1]
+    assert jan.to_dict() == {"A": 0.5, "B": 0.0, "C": 0.5}  # B joins in late March
+    assert apr.tolist() == pytest.approx([1 / 3] * 3)
+    assert last.to_dict() == {"A": 0.5, "B": 0.5, "C": 0.0}  # C no longer priced
+    assert w.sum(axis=1).tolist() == pytest.approx([1.0] * len(w))
+    assert equal_weight(p, tradable=members(A=(0, 0), B=(0, 0), C=(0, 0))).sum().sum() == 0.0
+
+
+def test_top_momentum_skips_non_members():
+    n = len(DATES)
+    p = prices(
+        FAST=np.linspace(100, 300, n), MID=np.linspace(100, 200, n), SLOW=np.linspace(100, 110, n)
+    )
+    t = members(FAST=(0, 200), MID=(0, 300), SLOW=(0, 300))  # FAST leaves the index
+    w = top_momentum(p, lookback=100, skip=5, top=2, tradable=t)  # symbols=None: all columns
+    assert w.iloc[-1].to_dict() == {"FAST": 0.0, "MID": 0.5, "SLOW": 0.5}
+    assert w.loc[DATES[150] : DATES[190]].iloc[-1].FAST == 0.5  # a member then, and the leader
+
+
+def test_run_all_stock_universe_uses_membership_and_delisting_returns():
+    p = prices(A=100.0, B=100.0, SPY=100.0)
+    p.iloc[100:, 1] = np.nan  # B's history ends after day 99
+    u = StockUniverse(
+        symbols=["A", "B"],
+        tradable=members(A=(0, 300), B=(0, 300)),
+        delist_returns=pd.Series({"B": 0.10}),  # acquired at a 10% premium
+    )
+    baselines = {"ew": {"strategy": "equal_weight", "universe": "sp500", "params": {}}}
+    assert stock_universes_needed(baselines) == {"sp500"}
+    res = run_all(p, baselines, cost_bps=0, universes={"sp500": u})["ew"]
+    assert res.weights.SPY.sum() == 0.0  # only the universe's symbols are bought
+    assert res.delistings.symbol.tolist() == ["B"]
+    assert res.delistings.delist_return.iloc[0] == pytest.approx(0.10)
+    assert res.equity.iloc[-1] == pytest.approx(1.05)  # half the book gained 10%
+
+
+def test_unknown_stock_universe_rejected():
+    with pytest.raises(ValueError):
+        stock_universes_needed({"x": {"strategy": "equal_weight", "universe": "nasdaq"}})

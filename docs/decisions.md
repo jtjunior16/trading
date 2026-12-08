@@ -1,6 +1,14 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-07: Stock-level baselines pick from point-in-time S&P 500 members
+Asked: How should stock-level baselines (equal weight, top-N momentum) choose stocks on the S&P 500 universe?
+Chose:
+- A baseline with `universe: sp500` in config.yaml gets every member since `start_date` as `symbols`, and `membership_mask` as `tradable`. A stock is eligible on a signal date only if it is a member that day and has a price that day (`trading.strategies.eligible`). The engine also gets the mask and the delisting returns from `load_delistings`.
+- Equal weight splits the book across all eligible members at each month end. Momentum ranks eligible members by 12-1 month return and holds the top 50 at 2% each.
+- Momentum may use a stock's price history from before it joined the index (the loaded bars include the run leading into membership).
+Why: Choosing from today's members would be survivorship bias, the main trap for stock-level backtests. Filtering in the strategy (not only in the engine) keeps weights summing to 1 rather than leaving the slots of excluded stocks in cash. The equal-weight result tracks RSP within 0.3 points of CAGR a year, which checks the membership, bars, stitching and delisting returns together. Top 50 at month end is the common academic setup and keeps the portfolio diversified; other N can be added in config.
+
 ## 2026-12-07: Baseline strategies as config-driven weight functions, compared from a common start
 Asked: How should the baseline strategies (SPY buy-and-hold, 60/40, SPY 200-day trend, sector momentum) be built and compared?
 Chose:
