@@ -183,3 +183,59 @@ def coverage(
     daily = pd.DataFrame({"members": members, "priced": priced, "share": priced / members})
     missing = (mask & ~have).sum(axis=0)
     return daily, missing[missing > 0].sort_values(ascending=False)
+
+
+# Adjusted/raw ratio change that counts as an adjustment event (dividends move it ~0-2%).
+RATIO_JUMP = 0.05
+
+
+def repair_spinoffs(bars: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Undo Alpaca's inverted spin-off adjustments in the adjusted ("all") series.
+
+    Alpaca adjusts prices before a spin-off ex-date by roughly the reciprocal of
+    the right factor (x2-5 instead of x0.2-0.5), so the ex-date shows a fake
+    -70% to -85% return. A correct adjustment (split, dividend, spin-off) moves
+    the return towards zero relative to the raw return; a broken one moves it
+    away. A day is flagged when the adjusted/raw close ratio changes by more
+    than RATIO_JUMP and |adjusted return| > |raw return|. Adjusted prices
+    before a flagged day are scaled so that day's adjusted return is zero
+    (shareholders' true return on a spin-off day is roughly the market's move).
+
+    Returns (bars with repaired adjusted prices, events: symbol, date,
+    raw_return, adj_return, factor).
+    """
+    cols = ["symbol", "date", "raw_return", "adj_return", "factor"]
+    if bars.empty:
+        return bars, pd.DataFrame(columns=cols)
+    raw = bars.loc[bars["adjustment"] == "raw", ["symbol", "date", "close"]]
+    adj = bars.loc[bars["adjustment"] == "all", ["symbol", "date", "close"]]
+    both = raw.merge(adj, on=["symbol", "date"], suffixes=("_raw", "_adj"))
+    both = both.sort_values(["symbol", "date"], ignore_index=True)
+    r = pd.to_numeric(both["close_raw"], errors="coerce").astype(float)
+    a = pd.to_numeric(both["close_adj"], errors="coerce").astype(float)
+    g = both["symbol"]
+    same = g.eq(g.shift())
+    raw_ret = r / r.shift() - 1
+    adj_ret = a / a.shift() - 1
+    jump = ((a / r) / (a / r).shift() - 1).abs()
+    flag = same & (jump > RATIO_JUMP) & (adj_ret.abs() > raw_ret.abs())
+    if not flag.any():
+        return bars, pd.DataFrame(columns=cols)
+
+    factor = pd.Series(1.0, index=both.index)
+    factor[flag] = (a / a.shift())[flag]
+    # Each date's scale is the product of the factors of the flagged days after it.
+    later = factor.groupby(g).transform(lambda f: f[::-1].cumprod()[::-1].shift(-1).fillna(1.0))
+    events = both.loc[flag, ["symbol", "date"]].assign(
+        raw_return=raw_ret[flag], adj_return=adj_ret[flag], factor=factor[flag]
+    )
+    scale = both[["symbol", "date"]].assign(scale=later)
+
+    out = bars.merge(scale, on=["symbol", "date"], how="left")
+    rows = (out["adjustment"] == "all") & out["scale"].notna() & out["scale"].ne(1.0)
+    for col in PRICE_COLUMNS:
+        vals = pd.to_numeric(out.loc[rows, col], errors="coerce") * out.loc[rows, "scale"]
+        out[col] = out[col].astype(object)
+        out.loc[rows, col] = vals.astype(object).where(vals.notna(), None)
+    out = out.drop(columns="scale")
+    return out, events[cols].reset_index(drop=True)

@@ -30,6 +30,7 @@ from trading.stock_bars import (
     Predecessors,
     bound_to_membership,
     coverage,
+    repair_spinoffs,
     stitch_predecessors,
 )
 
@@ -126,7 +127,8 @@ def main() -> None:
         f"{start} to before {today}, feed={feed}"
     )
 
-    etf_bars = fetch_both(client, etfs, start, today, feed)
+    etf_bars, repairs = repair_spinoffs(fetch_both(client, etfs, start, today, feed))
+    repaired = [repairs]
     with engine.begin() as conn:
         n = replace_bars(conn, etfs, etf_bars)
     print(f"  ETFs: {n} rows")
@@ -135,9 +137,13 @@ def main() -> None:
     # One request per predecessor ticker: Alpaca drops an old ticker's bars when its
     # successor is in the same request (DLPH with APTV).
     olds_needed = sorted({t for s in members for t, _ in predecessors.get(s, [])})
-    pred_bars = pd.concat(
-        [fetch_both(client, [t], start, today, feed) for t in olds_needed], ignore_index=True
+    pred_bars, repairs = repair_spinoffs(
+        pd.concat(
+            [fetch_both(client, [t], start, today, feed) for t in olds_needed],
+            ignore_index=True,
+        )
     )
+    repaired.append(repairs)
     print(f"  predecessor tickers: {len(olds_needed)}, {len(pred_bars)} rows fetched")
 
     kept_days, dropped, own_missing, total = [], [], [], 0
@@ -146,6 +152,8 @@ def main() -> None:
         olds = {s: predecessors[s] for s in batch if s in predecessors}
         bars = fetch_both(client, batch, start, today, feed)
         own_missing += sorted(set(batch) - set(bars["symbol"]))
+        bars, repairs = repair_spinoffs(bars)
+        repaired.append(repairs)
         mine = pred_bars[pred_bars["symbol"].isin({t for ts in olds.values() for t, _ in ts})]
         bars = pd.concat([bars, mine], ignore_index=True)
         bars = stitch_predecessors(bars, olds, calendar)
@@ -159,6 +167,10 @@ def main() -> None:
         print(f"  members {i + 1}-{i + len(batch)}: {total} rows so far", flush=True)
 
     report(periods, members, pd.concat(kept_days), pd.concat(dropped), own_missing, calendar)
+    repaired = pd.concat([r for r in repaired if len(r)] or [pd.DataFrame()])
+    print(f"\nSpin-off adjustments repaired (adjusted return set to 0): {len(repaired)}")
+    if len(repaired):
+        print(repaired.round(4).to_string(index=False))
 
 
 def report(periods, members, kept_days, dropped, own_missing, calendar) -> None:
