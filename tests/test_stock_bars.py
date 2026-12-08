@@ -7,7 +7,12 @@ import pytest
 
 from trading.alpaca_bars import COLUMNS
 from trading.load_bars import load_predecessors
-from trading.stock_bars import bound_to_membership, coverage, stitch_predecessors
+from trading.stock_bars import (
+    bound_to_membership,
+    coverage,
+    repair_spinoffs,
+    stitch_predecessors,
+)
 
 CAL = pd.bdate_range("2020-01-01", "2020-03-31")  # 65 sessions, no holidays
 
@@ -166,3 +171,49 @@ def test_project_predecessors():
     assert preds["CTRA"] == [("COG", date(2021, 10, 4))]  # explicit beats the rename
     assert preds["BBWI"] == [("LB", None)]
     assert preds["APTV"] == [("DLPH", None)]  # from ticker_renames
+
+
+# ------------------------------------------------------------------ spin-offs
+
+
+def series(symbol, raw, adj):
+    rows = []
+    for d, rc, ac in zip(days("2020-01-01", "2020-03-31"), raw, adj, strict=False):
+        rows.append([symbol, d, "raw", rc, rc, rc, rc, 100, 1, rc, "sip"])
+        rows.append([symbol, d, "all", ac, ac, ac, ac, 100, 1, ac, "sip"])
+    return pd.DataFrame(rows, columns=COLUMNS)
+
+
+def test_inverted_spinoff_adjustment_repaired():
+    # Raw drops 40% on the ex-date (day 3); Alpaca's adjusted series shows -70%.
+    raw = [100, 101, 100, 60, 61]
+    adj = [200, 202, 200, 60, 61]
+    out, events = repair_spinoffs(series("RTX", raw, adj))
+    c = list(closes(out, "RTX").values())
+    assert c[3] == pytest.approx(c[2])  # ex-date return is now zero
+    assert c[4] / c[3] == pytest.approx(61 / 60)  # later days untouched
+    assert c[1] / c[0] == pytest.approx(1.01)  # earlier returns preserved
+    assert list(closes(out, "RTX", "raw").values()) == raw
+    assert events[["symbol", "date"]].to_dict("records") == [
+        {"symbol": "RTX", "date": date(2020, 1, 6)}
+    ]
+    assert events.loc[0, "adj_return"] == pytest.approx(-0.7)
+
+
+def test_correct_split_and_dividends_untouched():
+    # 2:1 split on day 2 (raw halves, adjusted continuous), small dividend on day 4.
+    raw = [100, 102, 51, 52, 51.5]
+    adj = [49, 49.98, 50, 50.98, 51.5]
+    b = series("SPLT", raw, adj)
+    out, events = repair_spinoffs(b)
+    assert events.empty
+    assert closes(out, "SPLT") == closes(b, "SPLT")
+
+
+def test_two_spinoffs_compose():
+    raw = [100, 50, 50, 25]
+    adj = [400, 100, 100, 25]
+    out, events = repair_spinoffs(series("TWO", raw, adj))
+    c = list(closes(out, "TWO").values())
+    assert len(events) == 2
+    assert c == pytest.approx([25, 25, 25, 25])

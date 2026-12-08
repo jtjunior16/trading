@@ -1,6 +1,11 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-07: Repair Alpaca's broken spin-off adjustments with a zero-return day
+Asked: Alpaca's adjusted series inverts spin-off adjustments (fake -70% to -85% ex-date returns on RTX, TGNA, APTV, SW ...). How to fix it?
+Chose: `trading.stock_bars.repair_spinoffs`, applied to every fetched series (ETFs, members, predecessor tickers) before stitching. It flags a day when the adjusted/raw close ratio changes by more than 5% and the adjusted return is further from zero than the raw return, then scales the earlier adjusted prices so that day's adjusted return is zero. The loader prints each repaired day.
+Why: A correct split, dividend or spin-off adjustment always pulls the return towards zero relative to raw; only a broken one pushes it away, so the rule doesn't touch correct adjustments. The true return on a spin-off day is the parent plus the spun-off shares, about the market's move, so zero is close; computing it exactly needs spin-off ratios and the new company's price, which Alpaca's corporate actions don't cover before 2020. Rejected: computing our own adjustments from raw prices plus corporate actions (same data gap).
+
 ## 2026-12-07: One price history per S&P 500 company: stitch old tickers, bound by runs
 Asked: Alpaca serves bars by ticker as of each date, so renamed companies have their early history under an old ticker and delisted companies' tickers get reused by other securities (APC, CAM, NFX, FB). How should member bars be loaded?
 Chose:
