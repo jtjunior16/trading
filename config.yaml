@@ -65,3 +65,8 @@ sp500:
     CTRA: {COG: 2021-10-04}   # CTRA was Contura Energy's ticker until 2021
     # Not stitched: SKYD (Paramount). Alpaca's PARA history is another, penny-priced
     # security, so Paramount has bars only from 2025-08-07.
+  # Delisting returns that the automatic rules (trading.delistings) can't work out:
+  # no Alpaca corporate action (before mid-2019) and no reason on Wikipedia.
+  delist_returns:
+    BRCM: 0.0     # Avago acquired Broadcom Corp (cash and stock), 2016-02-01
+    PCP: 0.0      # Berkshire Hathaway paid $235 cash; last close $234.95
