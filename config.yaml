@@ -89,3 +89,12 @@ backtest:
     sector_momentum:
       strategy: top_momentum
       params: {symbols: universe.sectors, lookback: 252, skip: 21, top: 3, rebalance: ME}
+    # Stock-level: S&P 500 members on each signal date (universe: sp500), delisting returns applied.
+    sp500_equal_weight:
+      strategy: equal_weight
+      universe: sp500
+      params: {rebalance: ME}
+    sp500_momentum_top50:
+      strategy: top_momentum
+      universe: sp500
+      params: {lookback: 252, skip: 21, top: 50, rebalance: ME}
