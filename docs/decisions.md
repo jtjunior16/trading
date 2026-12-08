@@ -1,6 +1,16 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-07: Delisting returns from deal terms, then Wikipedia's reason, never a blanket -30%
+Asked: What return should the engine book when a held S&P 500 member's bars end?
+Chose: `trading.delistings.load_delistings`, in order:
+1. A config override (`sp500.delist_returns`).
+2. 0% when the bars stop only because of the 63-session tail cap (the stock kept trading).
+3. Alpaca corporate actions, stored in a new `corporate_actions` table (`python -m trading.load_corporate_actions`): cash per share / last close - 1; for stock deals, acquirer shares x acquirer close on the effective date (+ cash) / last close - 1; name change 0%; worthless removal -100%. Results outside [-50%, +100%] are treated as bad data.
+4. Wikipedia's removal reason: receivership or bankruptcy -100%; acquisitions, mergers, renames and spin-offs 0%.
+5. The engine's -30% default.
+Why: Of the 93 members whose listing really ended since 2016, 91 were acquisitions or renames and two were bank failures (SIVB, FRC). Where Alpaca has deal terms (36 cases, from 2020 on) the computed returns are -3% to +7%, mean about +1%, so 0% is a sound fallback for earlier acquisitions; -30% would have charged a false loss on each. Alpaca's corporate actions start in late 2019 and have no worthless removals for these members, so Wikipedia's reason covers 2016-2019 and the failures.
+
 ## 2026-12-07: Repair Alpaca's broken spin-off adjustments with a zero-return day
 Asked: Alpaca's adjusted series inverts spin-off adjustments (fake -70% to -85% ex-date returns on RTX, TGNA, APTV, SW ...). How to fix it?
 Chose: `trading.stock_bars.repair_spinoffs`, applied to every fetched series (ETFs, members, predecessor tickers) before stitching. It flags a day when the adjusted/raw close ratio changes by more than 5% and the adjusted return is further from zero than the raw return, then scales the earlier adjusted prices so that day's adjusted return is zero. The loader prints each repaired day.
