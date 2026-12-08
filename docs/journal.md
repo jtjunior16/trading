@@ -2,6 +2,9 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-07
+- Loaded Alpaca corporate actions for the 745 member and predecessor tickers: 312 rows (103 cash mergers, 98 stock, 30 stock-and-cash, 81 name changes, no worthless removals); the earliest is 2019-12-09. Gotcha: `CorporateActionsRequest`'s default `limit=1000` caps the total, not a page.
+- Delisting returns (`python -m trading.delistings`): 218 members' bars end early. 125 are the tail cap (0%); of the 93 real ends, 36 come from deal terms (mean +1%), 1 name change, 56 from Wikipedia reasons (54 acquisitions/renames at 0%, SIVB and FRC at -100%), 2 config overrides (BRCM, PCP: no reason on Wikipedia). None fall back to -30%.
+- Equal-weight S&P 500 (monthly, tradable mask) 2016-2026: CAGR 12.4% with a blanket -30% on delistings vs 12.9% with these returns (89 exits). SPY returned 4.27x over the same span vs 3.76x for equal weight.
 - Fixed: `run_backtest(delist_returns=...)` raised on a pandas Series (`series or {}`), though its signature accepts one. Found while wiring delisting returns into a test run.
 - Loaded daily bars for the 727 S&P 500 members since 2016 (`python -m trading.load_bars`, ~6 min with the ETFs): 1,705,488 rows per adjustment for 760 symbols. 725 members have bars. STI (SunTrust) and TE (TECO) have none: Alpaca's bars for those tickers belong to later securities and are dropped. Member price coverage is at least 98.6% on every trading day (mean 99.7%).
 - Missing history Alpaca doesn't have: Paramount before 2025-08 (SKYD), TechnipFMC before 2017 (FTI), old Alcoa before 2016-10 (AA), old Sandisk in 2016 (SNDK), QuintilesIMS in 2017 (Q). Most delisted names miss 2-5 days before their removal date, which is normal (trading stops before S&P's effective date).
