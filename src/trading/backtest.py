@@ -89,7 +89,8 @@ def run_backtest(
     filled = prices.ffill().to_numpy(dtype=float)
     last_bar = np.where(has_px.any(axis=0), len(dates) - 1 - has_px[::-1].argmax(axis=0), -1)
     delisted_on = np.where(last_bar < len(dates) - 1, last_bar + 1, -1)  # day the exit happens
-    delist_r = pd.Series(delist_returns or {}, dtype=float).reindex(symbols)
+    delist_r = pd.Series(delist_returns if delist_returns is not None else {}, dtype=float)
+    delist_r = delist_r.reindex(symbols)
     delist_r = delist_r.fillna(default_delist_return).to_numpy()
 
     n, m = px.shape

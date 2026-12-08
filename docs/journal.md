@@ -2,6 +2,7 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-07
+- Fixed: `run_backtest(delist_returns=...)` raised on a pandas Series (`series or {}`), though its signature accepts one. Found while wiring delisting returns into a test run.
 - Loaded daily bars for the 727 S&P 500 members since 2016 (`python -m trading.load_bars`, ~6 min with the ETFs): 1,705,488 rows per adjustment for 760 symbols. 725 members have bars. STI (SunTrust) and TE (TECO) have none: Alpaca's bars for those tickers belong to later securities and are dropped. Member price coverage is at least 98.6% on every trading day (mean 99.7%).
 - Missing history Alpaca doesn't have: Paramount before 2025-08 (SKYD), TechnipFMC before 2017 (FTI), old Alcoa before 2016-10 (AA), old Sandisk in 2016 (SNDK), QuintilesIMS in 2017 (Q). Most delisted names miss 2-5 days before their removal date, which is normal (trading stops before S&P's effective date).
 - Alpaca serves tickers point-in-time: CTRA's bars start in 2018 as Contura Energy, COG holds Cabot's history, LB/FOXA/PX were reused after their companies renamed. Nine tickers (APC, CAM, NFX, CSRA, PCL, POM, SPLS, BBBY, ANSS) came back years later as other securities. These drove the stitch-and-bound rules (see decisions.md).

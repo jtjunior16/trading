@@ -102,6 +102,13 @@ def test_delisting_uses_symbol_specific_return():
     assert worthless.equity.iloc[-1] == pytest.approx(0.0)
 
 
+def test_delist_returns_accepts_a_series():
+    prices = frame({"A": [100, 100, 110, np.nan], "B": [1, 1, 1, 1]})
+    returns = pd.Series({"A": 0.02})
+    result = run_backtest(prices, signal(0, A=1.0), delist_returns=returns, cost_bps=0)
+    assert result.equity.iloc[-1] == pytest.approx(1.1 * 1.02)
+
+
 def test_history_ending_with_the_backtest_is_not_a_delisting():
     prices = frame({"A": [100, 100, 110]})
     res = run_backtest(prices, signal(0, A=1.0), cost_bps=0)
