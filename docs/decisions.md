@@ -1,6 +1,14 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Tree models with conservative fixed settings and two-candidate grids; SHAP from LightGBM itself
+Asked: How should the random forest and LightGBM be set up and explained?
+Chose:
+- Both use every feature, market-wide ones included, so they can switch stock signals on and off by regime.
+- Conservative settings for a noisy target: forest of 300 trees, 20% row samples, 33% of features per split; LightGBM with 300 rounds at 0.03, 1,000-row minimum leaves, 50% row and column subsampling, L2 10. `TunedModel` chooses between only two candidates (forest depth 4 / leaf 2,000 or depth 8 / leaf 500; LightGBM 7 or 31 leaves), because inner tuning was noisy for the linear models.
+- Importance: permutation (IC lost when a feature is shuffled across stocks within each week, on the last fold), the model's own (impurity or gain), and mean |SHAP| from LightGBM's built-in tree SHAP. The `shap` package is not added.
+Why: Small grids limit how much noise tuning can fit. Within-week shuffling keeps each feature's weekly distribution, which is what the models see. LightGBM's own SHAP is exact for trees and avoids a heavy dependency. Result (2019-2024): LightGBM IC +0.015 (t 1.03), positive in 5 of 6 years, Sharpe 0.63; forest IC +0.003, Sharpe 0.58; SPY 0.90.
+
 ## 2026-12-10: Linear models on stock features, tuned by inner walk-forward IC; no statsmodels
 Asked: How should OLS, Ridge, Lasso and Elastic Net be fitted and tuned?
 Chose:

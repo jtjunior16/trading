@@ -2,6 +2,9 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-10
+- Tree models, 2019-2024: LightGBM IC +0.015 (t 1.03, hit rate 53%), by year +0.052, +0.004, +0.036, +0.026, -0.041, +0.015; deciles mostly rising (+0.98% to +1.30%); top-50 14.1% CAGR, Sharpe 0.63, max DD -42.7%, 19.4x. Random forest IC +0.003 (t 0.17), 11.8% / 0.58. SPY 16.8% / 0.90. 62 s and 110 s per run.
+- LightGBM's gain goes mostly to market features (SPY trend, breadth, gold and bond returns, IEF-SHY, SPY vol). With a target ranked within each week, a split on a market feature alone can't reduce error, so the gain means interactions: stock signals switched by regime. On the 2024 fold, permutation importance puts max drawdown, Amihud illiquidity and distance from the low first; mean |SHAP| puts SPY trend, 4-week reversal and SPY vol first.
+- Inner tuning chose 7 leaves for 2019-2021 and 31 for 2022-2024; the forest switched depth back and forth.
 - Linear models, 2019-2024 (IC mean / NW t; top-50 CAGR / Sharpe / turnover): OLS +0.013 / 1.21; 15.9% / 0.74 / 19.2x. Ridge +0.003 / 0.27; 12.6% / 0.61. Lasso +0.001 / 0.10; 11.5% / 0.57. Elastic Net +0.002 / 0.15; 11.9% / 0.59. Ridge with market interactions -0.002 / -0.12; 10.0% / 0.49. SPY 16.8% / 0.90.
 - OLS's largest coefficients are +40-week MA gap and -10/40 MA crossover, together roughly price vs its 10-week average: reversal again. Its IC was positive 2019-2021 (2021 +0.076) and negative 2022-2023.
 - Inner tuning was unstable: Ridge's alpha went 100, 10,000, 1, 1, 1, 100,000 across the six folds; Lasso kept 11 to 25 features. Folds that chose heavy shrinkage predicted near-noise.
