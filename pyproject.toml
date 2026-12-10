@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1",
     "alpaca-py>=0.45.0",
     "certifi>=2026.11.20",
+    "lightgbm>=4.7.0",
     "pandas>=3.1.2",
     "psycopg[binary]>=3.3.9",
     "pyarrow>=26.0.1",

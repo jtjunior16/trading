@@ -81,3 +81,31 @@ def prediction_weights(
     weights.index = pd.DatetimeIndex(weights.index, name="date")
     weights.columns.name = None
     return weights
+
+
+def permutation_importance(model, X: pd.DataFrame, y: pd.Series, seed: int = 0) -> pd.Series:
+    """IC lost when each feature is shuffled across stocks within each week (higher = matters more).
+
+    X is indexed by date, as models receive it. Shuffling within a week keeps the
+    feature's weekly distribution (and market-wide features unchanged, so their
+    importance is 0 by construction: they only matter through interactions,
+    which a within-week shuffle of a constant can't break).
+    """
+    rng = np.random.default_rng(seed)
+    dates = pd.DatetimeIndex(X.index)
+    frame = pd.DataFrame({"date": dates, "target": np.asarray(y, dtype=float)})
+
+    def ic(pred):
+        return float(ic_by_date(frame.assign(pred=pred)).mean())
+
+    base = ic(model.predict(X))
+    groups = [np.flatnonzero(dates == d) for d in dates.unique()]
+    out = {}
+    for col in X.columns:
+        Xp = X.copy()
+        values = Xp[col].to_numpy(copy=True)
+        for idx in groups:
+            values[idx] = values[rng.permutation(idx)]
+        Xp[col] = values
+        out[col] = base - ic(model.predict(Xp))
+    return pd.Series(out, name="ic_drop").sort_values(ascending=False)

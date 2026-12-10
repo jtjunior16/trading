@@ -28,7 +28,13 @@ from trading.metrics import summarize
 from trading.modeling.cv import walk_forward_splits
 from trading.modeling.dataset import OUT_DIR as DATASET_DIR
 from trading.modeling.dataset import feature_columns, load_modeling_config
-from trading.modeling.evaluate import decile_returns, ic_by_date, ic_summary, prediction_weights
+from trading.modeling.evaluate import (
+    decile_returns,
+    ic_by_date,
+    ic_summary,
+    permutation_importance,
+    prediction_weights,
+)
 from trading.modeling.models import cross_validate, make_model
 from trading.modeling.stats import bootstrap_sharpe, deflated_sharpe
 from trading.run_baselines import load_sp500_universe
@@ -87,6 +93,22 @@ def backtests(
     return results, first_trade
 
 
+def fold_importance(model, df: pd.DataFrame, features: list[str], fold) -> dict[str, pd.Series]:
+    """Permutation importance on the fold's validation rows, plus the model's own measures."""
+    va = df.iloc[fold.valid]
+    X = va[features].set_axis(pd.DatetimeIndex(va["date"]), axis=0)
+    out = {"permutation_ic_drop": permutation_importance(model, X, va["target"])}
+    inner = getattr(model, "model", model)  # TunedModel wraps the fitted model
+    if hasattr(inner, "importance"):
+        out["model_importance"] = inner.importance()
+    if hasattr(inner, "shap"):
+        out["mean_abs_shap"] = inner.shap(X)
+    print(f"\nFeature importance on the {fold.name} fold (top 10):")
+    for name, s in out.items():
+        print(f"  {name}: " + ", ".join(f"{k} {v:.4f}" for k, v in s.head(10).items()))
+    return out
+
+
 def trials_so_far() -> int:
     if not EXPERIMENTS_DIR.exists():
         return 1
@@ -97,6 +119,11 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--model", required=True, help="e.g. feature:mom_12_1 or feature:mom_4:-1")
     ap.add_argument("--name", help="experiment name (default: the model spec)")
+    ap.add_argument(
+        "--importance",
+        action="store_true",
+        help="print feature importance on the last fold (permutation, plus the model's own)",
+    )
     args = ap.parse_args(argv)
     name = args.name or args.model.replace(":", "_")
 
@@ -119,6 +146,9 @@ def main(argv: list[str] | None = None) -> None:
     for fold, model in fitted.items():
         print(f"  fitted {fold}: {model!r}")
 
+    importance = {}
+    if args.importance and folds:
+        importance = fold_importance(fitted[folds[-1].name], df, features, folds[-1])
     ic = ic_by_date(preds)
     ics = ic_summary(ic, cfg.horizon)
     deciles = decile_returns(preds)
@@ -182,6 +212,7 @@ def main(argv: list[str] | None = None) -> None:
         "bootstrap_excess_vs_spy": boot_x,
         "deflated_sharpe": dsr,
         "fitted": {fold: repr(m) for fold, m in fitted.items()},
+        "importance": {k: v.round(6).to_dict() for k, v in importance.items()},
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
     print(f"\nSaved to {out.relative_to(ROOT)}")
