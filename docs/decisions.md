@@ -1,6 +1,11 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: MLP with one fixed regularised setting, averaged over 3 seeds
+Asked: How should the neural network be built ("start simple with scikit-learn")?
+Chose: scikit-learn `MLPRegressor` on all features (standardised by training mean and std, missing as 0), hidden layers (32, 16), L2 alpha 0.01, Adam, batch 1,024, up to 50 epochs with early stopping on a random 10% of training rows; predictions averaged over seeds 0, 1, 2. No inner tuning. PyTorch not added.
+Why: Inner tuning was noisy for the linear and tree models, and each MLP fit takes ~20 s, so a single sensible setting is cheaper and less prone to fitting noise. Seed averaging removes most of a single network's run-to-run variance. The early-stopping holdout overlaps neighbouring rows' targets, so it can stop late, but it never touches the validation fold. Result (2019-2024): the best single model so far, IC +0.023 (t 1.45), Sharpe 0.76, 16.8% CAGR (equal to SPY's return; SPY's Sharpe 0.90). Not yet significant: the deflated Sharpe after 11 trials is 0.59.
+
 ## 2026-12-10: Tree models with conservative fixed settings and two-candidate grids; SHAP from LightGBM itself
 Asked: How should the random forest and LightGBM be set up and explained?
 Chose:

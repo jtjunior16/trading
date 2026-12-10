@@ -2,7 +2,7 @@
 _Last saved: 2026-12-10 · Updated in every PR (universal-rules §4); /project-format-toolkit:save-state rewrites it at shutdown if it changed since the last PR._
 
 ## Where things stand
-The backtest roadmap is done (#5-#12) and the modeling phase has started: steps 1-3 are in: the weekly feature dataset (#13), the walk-forward scoring harness (#14), the feature screen with the composite benchmark model (#15), linear models (#16), and tree models (#17). Next: step 6, the MLP.
+The backtest roadmap is done (#5-#12) and the modeling phase has started: steps 1-3 are in: the weekly feature dataset (#13), the walk-forward scoring harness (#14), the feature screen with the composite benchmark model (#15), linear models (#16), tree models (#17), and the MLP (#18). Next: step 7, the ensemble and the one-time test-set run.
 - Bars (#7): `daily_bars` holds raw and adjusted daily bars, 2016-01-04 to 2026-12-04, from Alpaca's SIP feed, for 35 ETFs and 725 of the 727 S&P 500 members since 2016 (1.7M rows per adjustment). Loader: `uv run --env-file .env python -m trading.load_bars` (full reload, ~6 min; needs `sp500_membership` loaded first). Member bars are stitched to predecessor tickers (`sp500.predecessor_tickers` + `ticker_renames`) and bounded to runs overlapping membership plus 63 sessions (`trading.stock_bars`). Member price coverage >= 98.6% every day. Alpaca's broken spin-off adjustments are repaired at load (`repair_spinoffs`: that day's adjusted return set to zero).
 - Backtest engine (#5): `trading.backtest.run_backtest(prices, weights, tradable=, delist_returns=, cost_bps=5)`, `trading.data.load_prices`, `trading.metrics.summarize`. One-day execution lag, point-in-time tradable mask, delisting exits (-30% default; `delist_returns` as a dict or Series, #9), gaps carried.
 - S&P 500 membership (#6): `uv run --env-file .env python -m trading.load_sp500` rebuilds it from Wikipedia into `sp500_changes` and `sp500_membership` (periods [start, end)). 727 tickers were members at some point since 2016; 503-507 members on every business day; no anomalies since 2016. `trading.sp500.membership_mask(periods, dates)` gives the engine's `tradable` table. Renames live in `config.yaml` under `sp500.ticker_renames`.
@@ -14,6 +14,7 @@ The backtest roadmap is done (#5-#12) and the modeling phase has started: steps 
 - Feature screen (#15): `uv run python -m trading.modeling.screen` (train rows only) prints IC per stock feature, decay at 1/4/12 weeks, correlation clusters and VIF; saved to `data/processed/experiments/_screen/`. Only short-term reversal reaches |t| ~2. `--model composite` (`composite:t=2,rho=0.7`) selects features inside each fold: a reversal basket, IC +0.015 (t 1.07), 14.4% / Sharpe 0.63 at 23.6x turnover (2019-2024) vs SPY 16.8% / 0.90.
 - Linear models (#16): `--model ols|ridge|lasso|enet[:interactions]` (`trading.modeling.linear`), penalties tuned per fold by `trading.modeling.tuning.TunedModel` (inner walk-forward IC). Best so far: OLS, IC +0.013 (t 1.21), 15.9% / Sharpe 0.74 at 19x turnover vs SPY 16.8% / 0.90 (2019-2024). Tuned penalties were unstable across folds and did worse.
 - Tree models (#17): `--model rf|lgbm` (`trading.modeling.trees`), all features including market-wide; `--importance` prints permutation importance, the model's own and LightGBM's mean |SHAP| on the 2024 fold. LightGBM IC +0.015 (t 1.03, positive 5 of 6 years), Sharpe 0.63; forest 0.58.
+- MLP (#18): `--model mlp` (`trading.modeling.mlp`), scikit-learn MLPRegressor (32, 16), 3 seeds averaged. Best single model: IC +0.023 (t 1.45), 16.8% / Sharpe 0.76 (SPY 16.8% / 0.90), 2019-2024.
 - Full refresh order: `load_sp500` -> `load_bars` -> `load_corporate_actions` -> `trading.modeling.dataset`.
 - Postgres runs in Docker (`docker compose up -d` / `down`). Docker Desktop must be running first.
 
@@ -26,8 +27,8 @@ Modeling roadmap (agreed 2026-12-10; weekly, 4-week ranked target, S&P 500 stock
 3. ✓ Feature screen (IC, decay, stability) and feature-feature correlation clustering; equal-weighted composite as the benchmark model. Checkpoint passed, weakly: only reversal is consistent (#15).
 4. ✓ Linear models: OLS, Ridge, Lasso, Elastic Net (#16; scikit-learn, no statsmodels).
 5. ✓ Random forest and LightGBM, with permutation importance and SHAP (#17).
-6. ▶ MLP (scikit-learn).
-7. Ensemble, then the one-time test-set run and a write-up.
+6. ✓ MLP (scikit-learn) (#18).
+7. ▶ Ensemble, then the one-time test-set run and a write-up.
 Unplaced: sector history for removed members (Wikipedia has sectors only for current members), for sector-relative features; likely between 3 and 4.
 
 ## Open questions

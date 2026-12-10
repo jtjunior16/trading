@@ -109,6 +109,7 @@ def make_model(spec: str) -> Callable[[], Model]:
     composite[:t=2,rho=0.7]   CompositeModel(min_t, threshold)
     ols | ridge | lasso | enet[:interactions]   tuned linear model (trading.modeling.linear)
     rf | lgbm                 tuned tree model (trading.modeling.trees)
+    mlp                       small neural network, 3 seeds (trading.modeling.mlp)
     """
     kind, _, rest = spec.partition(":")
     if kind == "feature" and rest:
@@ -128,6 +129,10 @@ def make_model(spec: str) -> Callable[[], Model]:
         from trading.modeling.trees import tuned_tree
 
         return lambda: tuned_tree(kind)
+    if kind == "mlp" and not rest:
+        from trading.modeling.mlp import MLPModel
+
+        return MLPModel
     raise ValueError(
         f"unknown model spec {spec!r}; e.g. feature:mom_12_1, composite, ridge, lasso:interactions"
     )
