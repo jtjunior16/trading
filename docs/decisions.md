@@ -1,6 +1,15 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Final ensemble, chosen on validation before the test set is run
+Asked: Which ensemble goes to the one-time test-set run, and how is it chosen?
+Chose (fixed before running the test set):
+- Members: the best model of each family on validation: composite, OLS, LightGBM, MLP.
+- Methods: mean of weekly ranks, or stacking (non-negative weights per year fitted only on earlier years' out-of-sample predictions). Rule: stacking only if it beats the mean by more than 0.005 IC and has a higher Sharpe.
+- Validation (2019-2024): mean IC +0.024 (t 1.74), Sharpe 0.73; stacked IC +0.017 (t 1.24), Sharpe 0.68. The rule picks the mean.
+- The test run (`python -m trading.modeling.final_test`) refits each member on all train-split rows (2016 to late 2024), predicts 2025-01-03 to 2026-10-30, blends with equal weights, and backtests through 2026-12-04. It refuses to run again once `data/processed/experiments/_test_run/result.json` exists. Judged as a single trial (no deflation).
+Why: Members and method are picked from validation only, by a rule written down before the test result exists, so the test score can't have been tuned to. The members' weekly ranks correlate only 0.13-0.47, which is why averaging them helps. Equal weights are hard to overfit; the year-by-year stacked weights swung widely (LightGBM 0.00-0.25, composite 0.15-0.48), a sign of noise.
+
 ## 2026-12-10: MLP with one fixed regularised setting, averaged over 3 seeds
 Asked: How should the neural network be built ("start simple with scikit-learn")?
 Chose: scikit-learn `MLPRegressor` on all features (standardised by training mean and std, missing as 0), hidden layers (32, 16), L2 alpha 0.01, Adam, batch 1,024, up to 50 epochs with early stopping on a random 10% of training rows; predictions averaged over seeds 0, 1, 2. No inner tuning. PyTorch not added.
