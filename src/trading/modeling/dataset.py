@@ -14,6 +14,9 @@ forward return. Columns:
   cross-validation).
 - fwd_ret: the raw forward return (see `targets`).
 - target: fwd_ret normalised across that week's rows (rank by default).
+- fwd_ret_<h>w: raw forward returns at the `extra_horizons` (e.g. 1 and 12
+  weeks), for the feature screen's decay table. Blank where that window ends
+  in the test period on a pre-test row, so no test-period return leaks out.
 - one column per feature (see `features`).
 
 Writes data/processed/features/dataset.parquet and dataset_manifest.json
@@ -46,6 +49,7 @@ from trading.modeling.transforms import normalize
 
 OUT_DIR = ROOT / "data" / "processed" / "features"
 SPLITS = ("train", "gap", "test")
+META = ("date", "symbol", "split", "target_end", "fwd_ret", "target")
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,7 @@ class ModelingConfig:
     clip: tuple[float, float] | None
     features: list[FeatureSpec]
     raw: dict  # the config section as written, for the manifest
+    extra_horizons: tuple[int, ...] = ()
 
 
 def parse_modeling_config(section: dict) -> ModelingConfig:
@@ -76,12 +81,18 @@ def parse_modeling_config(section: dict) -> ModelingConfig:
         clip=tuple(clip) if clip else None,
         features=expand_specs(section.get("features") or {}),
         raw=section,
+        extra_horizons=tuple(int(h) for h in target.get("extra_horizons") or ()),
     )
 
 
 def load_modeling_config(path=CONFIG_PATH) -> ModelingConfig:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     return parse_modeling_config(raw["modeling"])
+
+
+def feature_columns(df: pd.DataFrame) -> list[str]:
+    """The dataset's feature columns: everything but the row keys, split and targets."""
+    return [c for c in df.columns if c not in META and not c.startswith("fwd_ret")]
 
 
 def split_labels(weeks: pd.DatetimeIndex, target_end: pd.Series, test_start: date) -> pd.Series:
@@ -109,6 +120,12 @@ def build_dataset(
         "fwd_ret": fwd.to_numpy()[rows, cols],
         "target": target.to_numpy()[rows, cols],
     }
+    start = pd.Timestamp(cfg.test_start)
+    for h in cfg.extra_horizons:
+        fwd_h, ends_h = forward_returns(panel, h, delist_returns)
+        leaks = (weeks < start) & (ends_h >= start).to_numpy()
+        keep = pd.Series(~leaks, index=fwd_h.index)
+        data[f"fwd_ret_{h}w"] = fwd_h.where(keep, axis=0).to_numpy()[rows, cols]
     for name, x in feats.items():
         if isinstance(x, pd.Series):
             data[name] = x.reindex(weeks).to_numpy()[rows]

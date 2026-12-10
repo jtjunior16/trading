@@ -2,7 +2,7 @@
 _Last saved: 2026-12-10 · Updated in every PR (universal-rules §4); /project-format-toolkit:save-state rewrites it at shutdown if it changed since the last PR._
 
 ## Where things stand
-The backtest roadmap is done (#5-#12) and the modeling phase has started: steps 1-2 are in: the weekly feature dataset (#13) and the walk-forward scoring harness (#14). Next: step 3, the feature screen and correlations.
+The backtest roadmap is done (#5-#12) and the modeling phase has started: steps 1-3 are in: the weekly feature dataset (#13), the walk-forward scoring harness (#14), and the feature screen with the composite benchmark model (#15). Next: step 4, linear models.
 - Bars (#7): `daily_bars` holds raw and adjusted daily bars, 2016-01-04 to 2026-12-04, from Alpaca's SIP feed, for 35 ETFs and 725 of the 727 S&P 500 members since 2016 (1.7M rows per adjustment). Loader: `uv run --env-file .env python -m trading.load_bars` (full reload, ~6 min; needs `sp500_membership` loaded first). Member bars are stitched to predecessor tickers (`sp500.predecessor_tickers` + `ticker_renames`) and bounded to runs overlapping membership plus 63 sessions (`trading.stock_bars`). Member price coverage >= 98.6% every day. Alpaca's broken spin-off adjustments are repaired at load (`repair_spinoffs`: that day's adjusted return set to zero).
 - Backtest engine (#5): `trading.backtest.run_backtest(prices, weights, tradable=, delist_returns=, cost_bps=5)`, `trading.data.load_prices`, `trading.metrics.summarize`. One-day execution lag, point-in-time tradable mask, delisting exits (-30% default; `delist_returns` as a dict or Series, #9), gaps carried.
 - S&P 500 membership (#6): `uv run --env-file .env python -m trading.load_sp500` rebuilds it from Wikipedia into `sp500_changes` and `sp500_membership` (periods [start, end)). 727 tickers were members at some point since 2016; 503-507 members on every business day; no anomalies since 2016. `trading.sp500.membership_mask(periods, dates)` gives the engine's `tradable` table. Renames live in `config.yaml` under `sp500.ticker_renames`.
@@ -11,6 +11,7 @@ The backtest roadmap is done (#5-#12) and the modeling phase has started: steps 
 - Stock baselines (#12): a baseline with `universe: sp500` picks only from members on each signal date (`trading.strategies.eligible`) and gets delisting returns. Equal-weight S&P 500 12.0% / 0.70 (tracks RSP's 11.7%), top-50 12-1 momentum 14.0% / 0.66 at 7.6x turnover.
 - Modeling dataset (#13): `uv run --env-file .env python -m trading.modeling.dataset` (~30 s) writes `data/processed/features/dataset.parquet` + `dataset_manifest.json` (gitignored): one row per S&P 500 member per week (dated the week's last trading day), 284k rows, 31 features, `target` = 4-week forward return (engine-aligned, delisting returns applied) ranked across the week, `split` = train / gap / test (test from 2025-01-01, sealed). Features are registry functions in `trading.modeling.features`, configured in config.yaml `modeling.features` (list params expand; transforms like log, sqrt, mean_4, diff_4). Stock features are winsorised and z-scored across each week's members; market features are not.
 - Model scoring (#14): `uv run --env-file .env python -m trading.modeling.run --model feature:mom_12_1` (`feature:<name>:-1` flips the sign) cross-validates over yearly folds 2019-2024 (`trading.modeling.cv`: expanding window, purge by target end, train-split rows only) and prints weekly rank IC (Newey-West t, by year), decile returns, and a top-50 staggered-book backtest vs SPY and top-50 momentum on prices cut at 2024-12-31, with a bootstrap Sharpe interval and the deflated Sharpe. Runs saved to `data/processed/experiments/<name>/` (gitignored); their count is the trial count. Models implement `fit`/`predict` (`trading.modeling.models`). 12-1 momentum: 13.8% / Sharpe 0.67 vs SPY 16.8% / 0.90 (2019-2024).
+- Feature screen (#15): `uv run python -m trading.modeling.screen` (train rows only) prints IC per stock feature, decay at 1/4/12 weeks, correlation clusters and VIF; saved to `data/processed/experiments/_screen/`. Only short-term reversal reaches |t| ~2. `--model composite` (`composite:t=2,rho=0.7`) selects features inside each fold: a reversal basket, IC +0.015 (t 1.07), 14.4% / Sharpe 0.63 at 23.6x turnover (2019-2024) vs SPY 16.8% / 0.90.
 - Full refresh order: `load_sp500` -> `load_bars` -> `load_corporate_actions` -> `trading.modeling.dataset`.
 - Postgres runs in Docker (`docker compose up -d` / `down`). Docker Desktop must be running first.
 
@@ -20,8 +21,8 @@ Backtest roadmap, done: ✓ 1. delisted-data check · ✓ 2. engine (#5) · ✓ 
 Modeling roadmap (agreed 2026-12-10; weekly, 4-week ranked target, S&P 500 stocks, 2016-2024 train/validation, 2025-26 sealed test):
 1. ✓ Weekly panel, features, transforms, target, dataset build (#13).
 2. ✓ Walk-forward CV (expanding window, 4-week purge/embargo, dates kept whole, nested tuning) and evaluation (IC, IC by year, decile spread, top-50 backtest vs SPY and momentum; bootstrap and deflated Sharpe) (#14).
-3. ▶ Feature screen (IC, decay, stability) and feature-feature correlation clustering; equal-weighted composite as the benchmark model. Checkpoint: no stable IC means rethink features first.
-4. Linear models: OLS, Ridge, Lasso, Elastic Net (adds scikit-learn, statsmodels).
+3. ✓ Feature screen (IC, decay, stability) and feature-feature correlation clustering; equal-weighted composite as the benchmark model. Checkpoint passed, weakly: only reversal is consistent (#15).
+4. ▶ Linear models: OLS, Ridge, Lasso, Elastic Net (adds scikit-learn, statsmodels).
 5. Random forest and LightGBM, with permutation importance and SHAP.
 6. MLP (scikit-learn).
 7. Ensemble, then the one-time test-set run and a write-up.
@@ -29,7 +30,7 @@ Unplaced: sector history for removed members (Wikipedia has sectors only for cur
 
 ## Open questions
 - Portfolio tracking (positions from Alpaca's paper account) is deferred until after the modeling roadmap.
-- First look at training rows: weekly rank ICs are small (strongest: short-term reversal, about -0.025). Normal for stock returns; step 3 tests whether any are stable.
+- Signal is faint: the best out-of-sample result so far (composite, IC t 1.07) trails SPY after costs, mostly because reversal needs ~24x turnover. If the fitted models don't beat the composite, options are slower signals (the 12-week-stronger ones), a longer holding period, or new data (fundamentals, sectors).
 - Add RSP to the ETF list so the equal-weight check is part of every run (needs a bar reload).
 - Known data gaps (Alpaca has no bars): Paramount before 2025-08, TechnipFMC before 2017, old Alcoa Jan-Oct 2016, Sandisk 2016, QuintilesIMS 2017, SunTrust, TECO. Acceptable for now; revisit if a strategy is sensitive to them.
 - Optional: schedule the loaders (Windows Task Scheduler), and cap Docker/WSL2 resources with `%UserProfile%\.wslconfig`.

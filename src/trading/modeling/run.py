@@ -27,7 +27,7 @@ from trading.config import ROOT, load_settings, require_env
 from trading.metrics import summarize
 from trading.modeling.cv import walk_forward_splits
 from trading.modeling.dataset import OUT_DIR as DATASET_DIR
-from trading.modeling.dataset import load_modeling_config
+from trading.modeling.dataset import feature_columns, load_modeling_config
 from trading.modeling.evaluate import decile_returns, ic_by_date, ic_summary, prediction_weights
 from trading.modeling.models import cross_validate, make_model
 from trading.modeling.stats import bootstrap_sharpe, deflated_sharpe
@@ -35,7 +35,6 @@ from trading.run_baselines import load_sp500_universe
 from trading.strategies import buy_and_hold, top_momentum
 
 EXPERIMENTS_DIR = ROOT / "data" / "processed" / "experiments"
-META = ("date", "symbol", "split", "target_end", "fwd_ret", "target")
 
 
 @dataclass(frozen=True)
@@ -104,7 +103,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = load_modeling_config()
     cv, ev = parse_settings(cfg.raw)
     df = load_dataset()
-    features = [c for c in df.columns if c not in META]
+    features = feature_columns(df)
     folds = walk_forward_splits(
         df, cv.first_valid_year, None, cv.window, cv.rolling_years, cv.embargo_weeks
     )
@@ -116,6 +115,9 @@ def main(argv: list[str] | None = None) -> None:
             f"({len(tr):,} rows), valid {len(va):,} rows"
         )
     preds = cross_validate(make_model(args.model), df, features, folds)
+    fitted = preds.attrs.pop("models", {})
+    for fold, model in fitted.items():
+        print(f"  fitted {fold}: {model!r}")
 
     ic = ic_by_date(preds)
     ics = ic_summary(ic, cfg.horizon)
@@ -179,6 +181,7 @@ def main(argv: list[str] | None = None) -> None:
         "bootstrap_sharpe": boot,
         "bootstrap_excess_vs_spy": boot_x,
         "deflated_sharpe": dsr,
+        "fitted": {fold: repr(m) for fold, m in fitted.items()},
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
     print(f"\nSaved to {out.relative_to(ROOT)}")
