@@ -8,7 +8,7 @@ import pytest
 import sqlalchemy as sa
 
 from trading.alpaca_bars import COLUMNS
-from trading.data import load_membership, load_prices
+from trading.data import load_fields, load_membership, load_prices
 from trading.load_bars import upsert_bars
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -55,6 +55,29 @@ def test_load_prices_date_filter(conn):
 def test_load_prices_rejects_bad_field(conn):
     with pytest.raises(ValueError):
         load_prices(conn, ["ZZA"], field="close; DROP TABLE daily_bars")
+
+
+def test_load_fields_returns_aligned_tables(conn):
+    rows = [
+        bar("ZZA", date(2016, 1, 4), 10),
+        bar("ZZB", date(2016, 1, 5), 20),
+        bar("ZZA", date(2016, 1, 5), 99, adjustment="raw"),
+    ]
+    upsert_bars(conn, pd.DataFrame(rows, columns=COLUMNS))
+    out = load_fields(conn, ["close", "volume"], ["ZZA", "ZZB"])
+    assert set(out) == {"close", "volume"}
+    assert out["close"].index.equals(out["volume"].index)
+    assert out["close"].loc["2016-01-05", "ZZB"] == 20.0
+    assert out["volume"].loc["2016-01-04", "ZZA"] == 100.0
+    raw = load_fields(conn, ["close"], ["ZZA"], adjustment="raw")
+    assert raw["close"]["ZZA"].dropna().tolist() == [99.0]
+
+
+def test_load_fields_rejects_bad_fields(conn):
+    with pytest.raises(ValueError):
+        load_fields(conn, ["close", "close; DROP TABLE daily_bars"])
+    with pytest.raises(ValueError):
+        load_fields(conn, [])
 
 
 def test_load_membership_since(conn):
