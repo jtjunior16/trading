@@ -110,6 +110,19 @@ modeling:
   cross_section:          # applied to stock features, across each week's members
     winsorize: [0.01, 0.99]
     normalize: zscore     # zscore, rank or none
+  # Walk-forward cross-validation (trading.modeling.cv), over train rows only.
+  cv:
+    first_valid_year: 2019  # one fold per year from here to 2024
+    window: expanding       # expanding, or rolling (then set rolling_years)
+    rolling_years: null
+    embargo_weeks: 0        # extra weeks dropped on top of the purge (which drops ~4 weeks)
+  # Scoring (trading.modeling.evaluate, python -m trading.modeling.run)
+  evaluation:
+    top_n: 50               # portfolio: the top 50 by prediction, equal weight
+    holding_weeks: 4        # 4 staggered weekly books, each held 4 weeks
+    cost_bps: 5
+    bootstrap_samples: 2000
+    bootstrap_block_days: 21
   # name: {fn: <trading.modeling.features function>, params: {...}, transforms: [...]}
   # A list parameter expands into one feature per value (mom -> mom_1, mom_4, ...).
   # Transforms run in order before normalisation: log, log1p, sqrt, diff_k, lag_k,
