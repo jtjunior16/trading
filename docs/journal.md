@@ -2,6 +2,10 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-10
+- Linear models, 2019-2024 (IC mean / NW t; top-50 CAGR / Sharpe / turnover): OLS +0.013 / 1.21; 15.9% / 0.74 / 19.2x. Ridge +0.003 / 0.27; 12.6% / 0.61. Lasso +0.001 / 0.10; 11.5% / 0.57. Elastic Net +0.002 / 0.15; 11.9% / 0.59. Ridge with market interactions -0.002 / -0.12; 10.0% / 0.49. SPY 16.8% / 0.90.
+- OLS's largest coefficients are +40-week MA gap and -10/40 MA crossover, together roughly price vs its 10-week average: reversal again. Its IC was positive 2019-2021 (2021 +0.076) and negative 2022-2023.
+- Inner tuning was unstable: Ridge's alpha went 100, 10,000, 1, 1, 1, 100,000 across the six folds; Lasso kept 11 to 25 features. Folds that chose heavy shrinkage predicted near-noise.
+- Deflated Sharpe after 8 trials: hurdle Sharpe 0.60; OLS's DSR 0.77, the others 0.39-0.62.
 - Feature screen (train rows 2016-2024, 25 stock features). Strongest |t|: 1-week return -0.016 (t -2.15), 4-week return -0.025 (-2.13), 10-week MA gap -0.025 (-2.05), change in 12-week momentum -0.018 (-1.75): short-term reversal. Nothing else reaches |t| 1.2. 12-1 momentum +0.005 (t 0.29), and swings from -0.073 (2021) to +0.054 (2024).
 - Decay: reversal holds at about -0.015 to -0.02 from 1 to 12 weeks. Dollar volume (+0.016), illiquidity (-0.020), idiosyncratic vol (-0.019), SPY correlation (+0.023) and distance from the low (+0.019) are stronger at 12 weeks than at 4: slow, size/quality-like signals. 12-1 momentum is strongest at 1 week (+0.013) and gone by 12.
 - 14 clusters at |rho| >= 0.7; e.g. 4-week return absorbs the 10-week MA gap; dollar volume absorbs sqrt dollar volume and Amihud; idiosyncratic vol absorbs 12- and 52-week vol. Leaders' VIF 1.1-7.9 (beta and SPY correlation highest).

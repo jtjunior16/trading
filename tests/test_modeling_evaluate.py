@@ -84,7 +84,7 @@ def test_feature_model_and_spec_parsing():
     with pytest.raises(KeyError):
         FeatureModel("zz").fit(X, None)
     with pytest.raises(ValueError, match="unknown model spec"):
-        make_model("ridge")
+        make_model("xgboost")
     with pytest.raises(ValueError, match="sign"):
         FeatureModel("a", 2)
 

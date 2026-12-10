@@ -1,6 +1,14 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Linear models on stock features, tuned by inner walk-forward IC; no statsmodels
+Asked: How should OLS, Ridge, Lasso and Elastic Net be fitted and tuned?
+Chose:
+- Inputs are the stock features with missing values as 0. Market-wide features enter only as products with each stock feature (`:interactions`), since on their own they shift every stock's score equally in a week.
+- `TunedModel` (trading.modeling.tuning) picks the penalty by inner walk-forward splits on the last 2 years of each fold's training rows, purged by horizon + 1 weeks, scored by mean weekly IC; then refits on all the fold's training rows. Reused by the tree and MLP models.
+- scikit-learn added; statsmodels not. OLS standard errors assume independent rows, which overlapping weekly targets on a panel are not; the harness's Newey-West IC t-stat is the honest test.
+Why: Same harness and inputs for every model keeps comparisons fair. Result (2019-2024): OLS best (IC +0.013, t 1.21; Sharpe 0.74 vs SPY 0.90, daily excess Sharpe +0.01). Tuned Ridge, Lasso and Elastic Net did worse because 2-year inner validation is too noisy: the chosen penalty jumped between extremes from fold to fold. That's a finding to carry into the tree models (prefer small, fixed grids and strong defaults).
+
 ## 2026-12-10: Feature selection happens inside each fold; the composite is the benchmark model
 Asked: How should "take the variables that perform well, check they aren't correlated, then combine them" work without biasing the validation scores?
 Chose:
