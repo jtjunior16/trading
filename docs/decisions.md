@@ -1,6 +1,17 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Fundamental features: usable the day after filing, TTM from derived quarters, FF12 sectors
+Asked: How should the EDGAR values become weekly, point-in-time features?
+Chose:
+- A value is usable on a signal date only if it was filed at least one day before (filed < date). Values whose period ended more than 15 months earlier are missing.
+- Flows are trailing-12-month sums of the last four consecutive quarters. Quarters come from 3-month values where filed, otherwise from year-to-date differences (Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = annual - 9M), otherwise Q4 = annual - (Q1 + Q2 + Q3). A derived quarter is known when its later filing is. The latest annual value is used when it ends later (annual-only filers).
+- Balance-sheet items take the value with the latest period end filed so far, plus the value about a year earlier for growth.
+- Market cap = filed share count x raw close. Share counts are scaled for splits after their date, detected from the raw/adjusted price ratio (changes inside 0.7-1.45 are treated as dividend drift and ignored).
+- Features: log market cap; value (book-to-market with positive equity, earnings yield, sales/price, cash-flow yield); quality (ROE, ROA, cash flow/assets, accruals, gross profit/assets, operating margin, leverage); growth (asset growth, sales growth, net share issuance, quarterly earnings change / assets).
+- Sector = Fama-French 12 industries from SIC (Ken French's definitions), a dataset label rather than a feature. First Republic and Signature Bank are set to Money in config. `neutral: sector` z-scores a feature within each industry each week (groups under 5 stocks are missing); sector-neutral versions of book-to-market, earnings yield, cash-flow yield, cash flow/assets and 4-week reversal are configured.
+Why: Using a filing from its date onward (not its period end) is what keeps fundamentals point in time; most companies report cash flow only year to date, so quarters have to be derived. Split-adjusting share counts keeps market cap continuous through splits (checked on Apple 2020 and Nvidia 2024). FF12 is a standard, published mapping that covers delisted members, which Wikipedia's GICS sectors don't.
+
 ## 2026-12-10: Fundamentals from SEC EDGAR, first-reported values keyed by CIK
 Asked: Where should fundamental data come from, and how is it kept point in time?
 Chose:

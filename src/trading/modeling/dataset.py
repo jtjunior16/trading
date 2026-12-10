@@ -14,6 +14,8 @@ forward return. Columns:
   cross-validation).
 - fwd_ret: the raw forward return (see `targets`).
 - target: fwd_ret normalised across that week's rows (rank by default).
+- sector: the stock's Fama-French 12 industry (1-12, from its SEC SIC code;
+  trading.sectors). A label, not a feature: models decide how to use it.
 - fwd_ret_<h>w: raw forward returns at the `extra_horizons` (e.g. 1 and 12
   weeks), for the feature screen's decay table. Blank where that window ends
   in the test period on a pre-test row, so no test-period return leaks out.
@@ -37,6 +39,8 @@ import yaml
 from trading.config import CONFIG_PATH, ROOT, load_settings, require_env
 from trading.data import load_fields, load_membership
 from trading.delistings import delist_return_series, load_delistings
+from trading.fundamentals import load_facts
+from trading.load_fundamentals import load_edgar_config
 from trading.modeling.features import (
     FeatureSpec,
     compute_features,
@@ -46,10 +50,11 @@ from trading.modeling.features import (
 from trading.modeling.panel import Panel, build_panel
 from trading.modeling.targets import forward_returns
 from trading.modeling.transforms import normalize
+from trading.sectors import symbol_sectors
 
 OUT_DIR = ROOT / "data" / "processed" / "features"
 SPLITS = ("train", "gap", "test")
-META = ("date", "symbol", "split", "target_end", "fwd_ret", "target")
+META = ("date", "symbol", "split", "target_end", "fwd_ret", "target", "sector")
 
 
 @dataclass(frozen=True)
@@ -119,6 +124,7 @@ def build_dataset(
         "target_end": ends.to_numpy()[rows],
         "fwd_ret": fwd.to_numpy()[rows, cols],
         "target": target.to_numpy()[rows, cols],
+        "sector": panel.sector.reindex(valid.columns).to_numpy()[cols],
     }
     start = pd.Timestamp(cfg.test_start)
     for h in cfg.extra_horizons:
@@ -145,7 +151,13 @@ def load_panel(engine: sa.Engine, start: date, market: list[str], freq: str):
         adj = load_fields(conn, ["close"], symbols, start=start)
         raw = load_fields(conn, ["close", "volume"], symbols, start=start, adjustment="raw")
         delistings = load_delistings(conn, since=start)
+        facts, ciks = load_facts(conn)
     close = adj["close"].dropna(axis=1, how="all")
+    edgar = load_edgar_config()
+    symbol_cik = {
+        s: int(c) for s, c in ciks[["symbol", "cik"]].itertuples(index=False) if pd.notna(c)
+    }
+    sector = symbol_sectors(ciks, edgar.get("sector_overrides"))
     panel = build_panel(
         close,
         raw["close"].reindex(index=close.index),
@@ -154,6 +166,9 @@ def load_panel(engine: sa.Engine, start: date, market: list[str], freq: str):
         [s for s in stocks if s in close.columns],
         market,
         freq,
+        facts=facts,
+        symbol_cik=symbol_cik,
+        sector=sector,
     )
     return panel, delist_return_series(delistings)
 

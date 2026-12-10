@@ -125,3 +125,32 @@ def normalize(
     if method == "none":
         return x
     raise ValueError(f"normalize method must be zscore, rank or none, got {method!r}")
+
+
+def normalize_within(
+    x: pd.DataFrame,
+    mask: pd.DataFrame | None,
+    groups: pd.Series,
+    method: str = "zscore",
+    clip: tuple[float, float] | None = (0.01, 0.99),
+    min_size: int = 5,
+) -> pd.DataFrame:
+    """`normalize` separately within each group of columns (e.g. industry).
+
+    groups: column -> group label; columns without a label form one group of
+    their own. A group-week with fewer than `min_size` values becomes NaN.
+    """
+    labels = groups.reindex(x.columns).fillna(-1)
+    out = pd.DataFrame(np.nan, index=x.index, columns=x.columns)
+    m = (
+        mask.reindex(index=x.index, columns=x.columns, fill_value=False)
+        if mask is not None
+        else pd.DataFrame(True, index=x.index, columns=x.columns)
+    )
+    for _, cols in labels.groupby(labels).groups.items():
+        cols = list(cols)
+        sub = x[cols].where(m[cols])
+        enough = sub.notna().sum(axis=1) >= min_size
+        z = normalize(sub, None, method, clip)
+        out[cols] = z.where(enough, axis=0)
+    return out

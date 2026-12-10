@@ -16,7 +16,14 @@ Config (config.yaml `modeling.features`) maps a name to a spec:
     mom: {fn: momentum, params: {lookback: [4, 12, 26, 52]}}
     vol: {fn: realized_vol, params: {weeks: 12}, transforms: [log]}
 A parameter given as a list expands into one feature per value (mom_4, mom_12,
-...); several lists expand to every combination.
+...); several lists expand to every combination. `neutral: sector` normalises a
+stock feature within each Fama-French industry instead of across all stocks,
+so "cheap" means cheap against its peers.
+
+Fundamental features read the panel's point-in-time tables
+(trading.fundamentals): a value is used only once it was filed, at least a day
+before the signal date. Ratios need a positive denominator (book equity,
+assets, revenue, market cap), otherwise they are missing.
 """
 
 import inspect
@@ -30,13 +37,14 @@ import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
 from trading.modeling.panel import Panel
-from trading.modeling.transforms import apply_transforms, normalize
+from trading.modeling.transforms import apply_transforms, normalize, normalize_within
 
 DAYS_PER_WEEK = 5
 TRADING_DAYS = 252
 WEEKS_PER_YEAR = 52
 MIN_FRACTION = 0.8
 MARKET_PARAMS = ("symbol", "benchmark", "long", "short")
+NEUTRAL = (None, "sector")
 
 
 @dataclass(frozen=True)
@@ -216,6 +224,120 @@ def idio_vol(panel: Panel, weeks: int = 52, benchmark: str = "SPY") -> pd.DataFr
     return np.sqrt(resid * WEEKS_PER_YEAR)
 
 
+# ------------------------------------------------------- fundamental features
+
+
+def _fund(panel: Panel, name: str) -> pd.DataFrame:
+    t = panel.fund.get(name)
+    if t is None:
+        return pd.DataFrame(np.nan, index=panel.weeks, columns=panel.close.columns)
+    return t.reindex(index=panel.weeks, columns=panel.close.columns)
+
+
+def _pos(x: pd.DataFrame) -> pd.DataFrame:
+    return x.where(x > 0)
+
+
+@feature()
+def market_cap(panel: Panel) -> pd.DataFrame:
+    """Shares outstanding x raw close (split-adjusted share count)."""
+    return _pos(_fund(panel, "market_cap"))
+
+
+@feature()
+def book_to_market(panel: Panel) -> pd.DataFrame:
+    """Book equity / market cap; missing when equity isn't positive."""
+    return _pos(_fund(panel, "equity")) / market_cap(panel)
+
+
+@feature()
+def earnings_yield(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month net income / market cap (negative when losing money)."""
+    return _fund(panel, "net_income") / market_cap(panel)
+
+
+@feature()
+def sales_to_price(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month revenue / market cap."""
+    return _fund(panel, "revenue") / market_cap(panel)
+
+
+@feature()
+def cash_flow_yield(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month operating cash flow / market cap."""
+    return _fund(panel, "op_cash_flow") / market_cap(panel)
+
+
+@feature()
+def roe(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month net income / book equity (positive equity only)."""
+    return _fund(panel, "net_income") / _pos(_fund(panel, "equity"))
+
+
+@feature()
+def roa(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month net income / total assets."""
+    return _fund(panel, "net_income") / _pos(_fund(panel, "assets"))
+
+
+@feature()
+def cfo_to_assets(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month operating cash flow / total assets."""
+    return _fund(panel, "op_cash_flow") / _pos(_fund(panel, "assets"))
+
+
+@feature()
+def accruals(panel: Panel) -> pd.DataFrame:
+    """(Net income - operating cash flow) / assets: earnings not backed by cash."""
+    return (_fund(panel, "net_income") - _fund(panel, "op_cash_flow")) / _pos(
+        _fund(panel, "assets")
+    )
+
+
+@feature()
+def gross_profitability(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month gross profit / total assets (sparse: many industries don't report it)."""
+    return _fund(panel, "gross_profit") / _pos(_fund(panel, "assets"))
+
+
+@feature()
+def operating_margin(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month operating income / revenue."""
+    return _fund(panel, "operating_income") / _pos(_fund(panel, "revenue"))
+
+
+@feature()
+def leverage(panel: Panel) -> pd.DataFrame:
+    """Total liabilities / total assets."""
+    return _fund(panel, "liabilities") / _pos(_fund(panel, "assets"))
+
+
+@feature()
+def asset_growth(panel: Panel) -> pd.DataFrame:
+    """Total assets / total assets about a year earlier - 1."""
+    return _fund(panel, "assets") / _pos(_fund(panel, "assets_prev")) - 1
+
+
+@feature()
+def sales_growth(panel: Panel) -> pd.DataFrame:
+    """Trailing-12-month revenue / the same a year earlier - 1."""
+    return _fund(panel, "revenue") / _pos(_fund(panel, "revenue_prev")) - 1
+
+
+@feature()
+def share_issuance(panel: Panel) -> pd.DataFrame:
+    """Shares outstanding / shares about a year earlier - 1 (negative = buybacks)."""
+    return _fund(panel, "shares") / _pos(_fund(panel, "shares_prev")) - 1
+
+
+@feature()
+def earnings_change_q(panel: Panel) -> pd.DataFrame:
+    """(Latest quarter's net income - same quarter a year earlier) / assets."""
+    return (_fund(panel, "net_income_q") - _fund(panel, "net_income_q_yago")) / _pos(
+        _fund(panel, "assets")
+    )
+
+
 # ------------------------------------------------------------ market features
 
 
@@ -267,6 +389,7 @@ class FeatureSpec:
     fn: str
     params: dict = field(default_factory=dict)
     transforms: tuple[str, ...] = ()
+    neutral: str | None = None  # "sector": normalise within each industry
 
     @property
     def kind(self) -> str:
@@ -289,6 +412,11 @@ def expand_specs(config: dict) -> list[FeatureSpec]:
             raise ValueError(f"feature {key!r}: unknown fn {fn!r}; known: {sorted(FEATURES)}")
         params = dict(raw.get("params") or {})
         transforms = tuple(raw.get("transforms") or ())
+        neutral = raw.get("neutral")
+        if neutral not in NEUTRAL:
+            raise ValueError(f"feature {key!r}: neutral must be one of {NEUTRAL}, got {neutral!r}")
+        if neutral and FEATURES[fn].kind != "stock":
+            raise ValueError(f"feature {key!r}: only stock features can be sector-neutral")
         apply_transforms(pd.Series(dtype=float), list(transforms))  # validates the names
         listed = [k for k, v in params.items() if isinstance(v, list)]
         combos = itertools.product(*(params[k] for k in listed)) if listed else [()]
@@ -300,7 +428,7 @@ def expand_specs(config: dict) -> list[FeatureSpec]:
             except TypeError as e:
                 raise ValueError(f"feature {key!r}: bad params {p} for {fn}: {e}") from None
             name = "_".join([key, *map(_value_label, combo)])
-            specs.append(FeatureSpec(name, fn, p, transforms))
+            specs.append(FeatureSpec(name, fn, p, transforms, neutral))
     names = [s.name for s in specs]
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:
@@ -335,7 +463,9 @@ def compute_features(
     out: dict[str, pd.DataFrame | pd.Series] = {}
     for spec in specs:
         x = compute_feature(panel, spec)
-        if spec.kind == "stock":
+        if spec.kind == "stock" and spec.neutral == "sector":
+            x = normalize_within(x, panel.tradable, panel.sector, method=method, clip=clip)
+        elif spec.kind == "stock":
             x = normalize(x, mask=panel.tradable, method=method, clip=clip)
         out[spec.name] = x
     return out

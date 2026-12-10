@@ -22,6 +22,16 @@ from trading.modeling.features import (
 )
 from trading.modeling.panel import build_panel
 
+FUNDAMENTAL = [
+    "market_cap", "book_to_market", "earnings_yield", "sales_to_price", "cash_flow_yield",
+    "roe", "roa", "cfo_to_assets", "accruals", "gross_profitability", "operating_margin",
+    "leverage", "asset_growth", "sales_growth", "share_issuance", "earnings_change_q",
+]  # fmt: skip
+# Built from filings only: a price shock can't (and mustn't) move them.
+PRICE_FREE = set(FUNDAMENTAL) - {
+    "market_cap", "book_to_market", "earnings_yield", "sales_to_price", "cash_flow_yield",
+}  # fmt: skip
+
 
 def test_momentum_with_skip(bars):
     p = bars.panel()
@@ -145,6 +155,9 @@ def test_no_lookahead(bars, spec):
         bars.periods,
         bars.stocks,
         bars.market,
+        facts=bars.facts,
+        symbol_cik=bars.symbol_cik,
+        sector=bars.sector,
     )
     a = compute_feature(base, spec)
     b = compute_feature(shocked, spec)
@@ -154,6 +167,25 @@ def test_no_lookahead(bars, spec):
     pd.testing.assert_frame_equal(
         pd.DataFrame(a[before]), pd.DataFrame(b[before]), check_exact=False, rtol=1e-9
     )
-    assert not np.allclose(
-        pd.DataFrame(a[~before]).fillna(0), pd.DataFrame(b[~before]).fillna(0)
-    ), "the shock didn't reach the feature: test proves nothing"
+    if spec.fn not in PRICE_FREE:
+        assert not np.allclose(
+            pd.DataFrame(a[~before]).fillna(0), pd.DataFrame(b[~before]).fillna(0)
+        ), "the shock didn't reach the feature: test proves nothing"
+
+
+@pytest.mark.parametrize("fn", FUNDAMENTAL)
+def test_filings_after_a_date_never_change_features_before_it(bars, fn):
+    """Restating, adding or moving filings dated after a cutoff leaves earlier weeks alone."""
+    base = bars.panel()
+    cutoff = base.weeks[len(base.weeks) // 2]
+    facts = bars.facts.copy()
+    later = pd.to_datetime(facts["filed"]) >= cutoff
+    facts.loc[later, "value"] *= 3.0
+    extra = facts[later].head(20).assign(filed=cutoff, value=-1e12)  # filed on the signal date
+    changed = bars.panel(facts=pd.concat([facts, extra], ignore_index=True))
+    spec = FeatureSpec(fn, fn)
+    a, b = compute_feature(base, spec), compute_feature(changed, spec)
+    upto = a.index <= cutoff
+    assert a[upto].notna().to_numpy().any()
+    pd.testing.assert_frame_equal(a[upto], b[upto])
+    assert not np.allclose(a[~upto].fillna(0), b[~upto].fillna(0))
