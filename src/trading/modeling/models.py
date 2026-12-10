@@ -107,6 +107,7 @@ def make_model(spec: str) -> Callable[[], Model]:
 
     feature:<name>[:-1]       one feature (optionally sign-flipped)
     composite[:t=2,rho=0.7]   CompositeModel(min_t, threshold)
+    ols | ridge | lasso | enet[:interactions]   tuned linear model (trading.modeling.linear)
     """
     kind, _, rest = spec.partition(":")
     if kind == "feature" and rest:
@@ -116,8 +117,14 @@ def make_model(spec: str) -> Callable[[], Model]:
     if kind == "composite":
         o = _options(rest)
         return lambda: CompositeModel(min_t=o.get("t", 2.0), threshold=o.get("rho", THRESHOLD))
+    if kind in ("ols", "ridge", "lasso", "enet"):
+        from trading.modeling.linear import tuned_linear
+
+        if rest not in ("", "interactions"):
+            raise ValueError(f"{kind} takes no options or ':interactions', got {rest!r}")
+        return lambda: tuned_linear(kind, interactions=rest == "interactions")
     raise ValueError(
-        f"unknown model spec {spec!r}; e.g. feature:mom_12_1, feature:mom_4:-1, composite:t=2"
+        f"unknown model spec {spec!r}; e.g. feature:mom_12_1, composite, ridge, lasso:interactions"
     )
 
 
