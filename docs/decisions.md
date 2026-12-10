@@ -1,6 +1,17 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Fundamentals from SEC EDGAR, first-reported values keyed by CIK
+Asked: Where should fundamental data come from, and how is it kept point in time?
+Chose:
+- Source: SEC EDGAR XBRL company facts (free, official, covers delisted filers). Not yfinance (latest values only), not a paid vendor for now (Sharadar is the fallback if EDGAR proves too messy).
+- Key: the SEC's CIK (Central Index Key), which never changes or gets reused, unlike tickers. `company_ciks` maps every member since 2016: Wikipedia's CIK for current members (503), a normalised-name match restricted to companies that filed 10-K/10-Qs while the symbol was a member (188), and 34 checked overrides in config.yaml `edgar.cik_overrides`. First Republic and Signature Bank filed with the FDIC, so they have no SEC data (null).
+- `fundamentals` keeps one row per (CIK, item, period): the first value filed in an original 10-Q/10-K/10-KT, with its filing date. Amendments and later restated values are ignored, so a backtest sees only what was public then.
+- Items: revenue, gross profit, operating income, net income, operating cash flow, assets, liabilities, equity, shares outstanding. Each has a priority list of XBRL fields, combined across years, since fields change (revenue moved to RevenueFromContractWithCustomer... in 2018). Share counts reported per class in one filing are summed.
+- The SEC contact goes in `SEC_USER_AGENT` in .env (quoted), never in code or config. Raw responses are cached gzip-compressed in data/raw/edgar/ (gitignored).
+- Sector: the SEC's SIC code per company (stored in company_ciks), which covers removed members where Wikipedia's GICS sector doesn't.
+Why: The spike showed EDGAR covers the delisted names (SVB, Twitter, Celgene ...), has filing dates for every value, and first filings arrive 20-60 days after period end. Keying by CIK avoids the ticker-reuse traps found in the price data. Storing only first-reported values makes the table point in time by construction.
+
 ## 2026-12-10: Final ensemble, chosen on validation before the test set is run
 Asked: Which ensemble goes to the one-time test-set run, and how is it chosen?
 Chose (fixed before running the test set):

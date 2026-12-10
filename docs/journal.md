@@ -1,6 +1,14 @@
 # Journal
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
+## 2026-12-10 (fundamentals)
+- EDGAR spike (read-only): company facts exist for SVB (to 2023), Twitter (to 2022), Celgene (to 2019); first-filing lag 10-Q median 33 days (max 43), 10-K median 50 (max 60). Pitfalls: field names change over time (Apple revenue: SalesRevenueNet to 2017, Revenues in 2018, RevenueFromContractWithCustomer... after), banks lack gross profit, filings repeat earlier periods and sometimes revise them (Microsoft 10 periods).
+- Loaded fundamentals (`python -m trading.load_fundamentals`): 727 members mapped (Wikipedia 503, name match 188, override 34, none 2), 710 companies, 333,857 first-reported values; first full fetch about 10 minutes and 1,200 SEC requests, reruns from cache about 95 s. 19 values whose period ended after their filing date were dropped.
+- Coverage of member-years since 2016 with a value filed that year: net income, operating cash flow, assets, equity 98.5%; revenue 94.6%; shares 91.9%; operating income 76.9%; liabilities 67.2%; gross profit 40.6% (banks and many others don't report it).
+- Spot checks: Apple FY2017 revenue $229.2B filed 2017-11-03; SVB 2022 net income $1.51B filed 2023-02-24; Microsoft FY2024 assets $512.2B.
+- The 23 matches flagged for low name overlap are all renames or acquirers that kept the CIK: Alliance Data -> Bread Financial, Bemis -> Amcor Flexibles, Ensco -> Valaris, Yahoo -> Altaba, Time Warner Cable -> Spectrum Management (Charter), Tyco -> Johnson Controls, Wyndham Worldwide -> Travel + Leisure.
+- Gotchas: an unquoted value with a space in .env breaks uv's parser for the whole file; a privacy hook blocks commands that contain the SEC contact address, so scripts read it from the environment.
+
 ## 2026-12-10
 - Ensembles of composite, OLS, LightGBM and MLP (validation 2019-2024): rank mean IC +0.024 (t 1.74, positive 5 of 6 years), 16.2% / Sharpe 0.73; stacked IC +0.017 (t 1.24), 15.1% / 0.68. Member rank correlations 0.13-0.47. Stacked weights swung from year to year (LightGBM 0.00-0.25). The pre-registered rule picked the mean.
 - One-time test-set run (2025-01-06 to 2026-12-04), members refit on 2016-2024: IC +0.023 (t 0.85; 2025 +0.041, 2026 +0.002), member ICs MLP +0.028, OLS +0.024, LightGBM +0.019, composite -0.000. Ensemble 14.4% CAGR, Sharpe 0.69, max DD -20.7%, 20.6x turnover; SPY 12.3% / 0.74 / -18.8%; top-50 momentum 20.6% / 0.76 / -28.0%. Daily excess vs SPY Sharpe +0.23 (interval -0.89 to +1.19).

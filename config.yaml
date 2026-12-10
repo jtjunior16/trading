@@ -154,3 +154,62 @@ modeling:
     gld_ret: {fn: market_return, params: {symbol: GLD, weeks: 12}}
     curve: {fn: spread_return, params: {long: IEF, short: SHY, weeks: 12}}
     breadth: {fn: breadth, params: {weeks: 40}}
+
+# SEC EDGAR fundamentals (trading.edgar, trading.load_fundamentals). The SEC contact
+# User-Agent comes from SEC_USER_AGENT in .env, never from here.
+edgar:
+  # Item -> XBRL fields in priority order (us-gaap unless prefixed). For each period the
+  # first-filed value wins; within one filing, the earlier field in the list. Fields
+  # change over time (e.g. revenue moved to RevenueFromContractWithCustomer... in 2018).
+  items:
+    revenue: [Revenues, RevenueFromContractWithCustomerExcludingAssessedTax, SalesRevenueNet,
+              RevenueFromContractWithCustomerIncludingAssessedTax, RevenuesNetOfInterestExpense]
+    gross_profit: [GrossProfit]
+    operating_income: [OperatingIncomeLoss]
+    net_income: [NetIncomeLoss, NetIncomeLossAvailableToCommonStockholdersBasic, ProfitLoss]
+    op_cash_flow: [NetCashProvidedByUsedInOperatingActivities,
+                   NetCashProvidedByUsedInOperatingActivitiesContinuingOperations]
+    assets: [Assets]
+    liabilities: [Liabilities]
+    equity: [StockholdersEquity, StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest]
+    shares: ["dei:EntityCommonStockSharesOutstanding", CommonStockSharesOutstanding]
+  # Members the automatic match can't settle (removed members with an ambiguous or
+  # unmatched name). symbol: CIK, or null when the company has no SEC filings.
+  # Checked against SEC submissions (name, SIC, filing years) on 2026-12-10.
+  cik_overrides:
+    AA: 4281        # old Alcoa Inc (renamed Arconic, now Howmet); the S&P member until Nov 2016
+    ARNC: 4281      # Arconic Inc: the same company as old Alcoa
+    AAL: 6201       # American Airlines Group (not the airline subsidiary, 4515)
+    ADT: 1546640    # ADT Corp, acquired 2016 (not Johnson Controls/Tyco)
+    AIV: 922864     # Apartment Investment & Management Co
+    BBBY: 886158    # Bed Bath & Beyond (renamed after bankruptcy)
+    BCR: 9892       # C.R. Bard
+    BHI: 808362     # Baker Hughes Inc, later Baker Hughes Holdings LLC
+    CA: 356028      # CA, Inc. (CA Technologies)
+    CVC: 1053112    # Cablevision Systems Corp (not CSC Holdings)
+    DFS: 1393612    # Discover Financial Services
+    DNB: 1115222    # Dun & Bradstreet Corp
+    DWDP: 1666700   # DowDuPont, now DuPont de Nemours
+    EVHC: 1678531   # Envision Healthcare Corp (from Dec 2016; 2016 rows get no facts)
+    FRC: null       # First Republic Bank filed with the FDIC, not the SEC
+    HAR: 800459     # Harman International Industries
+    HOT: 316206     # Starwood Hotels & Resorts Worldwide
+    IPG: 51644      # Interpublic Group
+    KSS: 885639     # Kohl's
+    MBC: 1941365    # MasterBrand (a member only briefly in 2022, before its first 10-K)
+    MJN: 1452575    # Mead Johnson Nutrition
+    MXIM: 743316    # Maxim Integrated Products
+    OI: 812074      # Owens-Illinois Inc, now O-I Glass (not the Group subsidiary)
+    PAYC: 1590955   # Paycom Software
+    SBNY: null      # Signature Bank filed with the FDIC, not the SEC
+    SEDG: 1419612   # SolarEdge Technologies
+    TAP: 24545      # Molson Coors Beverage Co
+    TFCF: 1308161   # Twenty-First Century Fox (class B)
+    TFCFA: 1308161  # Twenty-First Century Fox (class A)
+    TSS: 721683     # Total System Services
+    UA: 1336917     # Under Armour (class C)
+    UAA: 1336917    # Under Armour (class A)
+    VFC: 103379     # V.F. Corp
+    VIAB: 1339947   # Viacom Inc (not Paramount/CBS)
+    VNO: 899689     # Vornado Realty Trust (not the operating partnership)
+    XRX: 108772     # Xerox Corp (full history; Xerox Holdings is the 2019 parent)
