@@ -1,6 +1,18 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Model scoring: yearly walk-forward folds, purge by target end, staggered books
+Asked: How should every model be cross-validated and scored, without touching the 2025-26 test set?
+Chose:
+- One fold per validation year, 2019-2024; train on all earlier train-split rows (expanding window; rolling N years is an option). Gap and test rows are never used.
+- Purge rather than a fixed embargo: a training row is dropped when its target ends on or after the first validation date (about 4 weeks with 4-week targets). `embargo_weeks` can add more. Dates are never split across train and validation.
+- Tuning (later PRs) uses inner walk-forward splits on the last 2 years of each fold's training rows.
+- Scores: weekly rank IC (mean, Newey-West t-stat with 3 lags, hit rate, by year), decile returns, and a top-50 equal-weight portfolio through the engine (5 bps, delisting returns) next to SPY and top-50 12-1 momentum, on prices cut at 2024-12-31.
+- The portfolio holds 4 staggered weekly books, each held 4 weeks (each week's top 50 replaces the book from 4 weeks earlier).
+- A block-bootstrap interval for Sharpe (21-day blocks, 2000 samples) and the deflated Sharpe ratio, with trials counted from the runs saved in data/processed/experiments/.
+- Every model shares a `fit(X, y)` / `predict(X)` interface; missing feature values are filled with 0 (the weekly mean of a z-scored feature).
+Why: Yearly folds give six independent out-of-sample years, each long enough to score. Purging by each row's own target end removes exactly the overlapping labels, however the horizon changes. Weekly ICs of overlapping 4-week targets are autocorrelated, so a plain t-stat would overstate significance. Staggered books use every week's signal and remove the luck of which week is the rebalance week. Cutting prices before the test start makes it impossible for this harness to report a test-period number. The deflated Sharpe guards against picking the luckiest of many variants.
+
 ## 2026-12-10: Modeling setup: weekly stock panel, 4-week ranked target, sealed 2025-26 test set
 Asked: How should the modeling phase (regressions, transforms and lags, random forest, NN, an ensemble, correlation-based feature selection) be set up?
 Chose:

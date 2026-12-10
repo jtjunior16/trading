@@ -2,6 +2,9 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-10
+- Built the walk-forward harness (`python -m trading.modeling.run --model feature:<name>`). Folds 2019-2024; the 2019 fold trains on 76k rows (2016-01 to 2018-11-30, the purge dropping December), the 2024 fold on 208k.
+- Sanity check, 12-1 momentum as the prediction, 2019-01-07 to 2024-12-31, 5 bps: 13.8% CAGR, Sharpe 0.67, max DD -36.8%, 8.8x turnover, vs the monthly top-50 momentum baseline's 14.8% / 0.71 / -35.9% / 7.6x over the same dates, and SPY's 16.8% / 0.90. Close enough given weekly staggered books and a 4-week (not 21-day) skip, so the harness is wired correctly. IC +0.003 (t 0.16): 2021 -0.073, 2022 +0.025, 2024 +0.054, the same pattern as the baseline. Sharpe 95% interval -0.02 to 1.44; daily excess vs SPY Sharpe -0.15 (interval -0.77 to +0.54).
+- Gotcha: under pandas 3 copy-on-write, `Series.to_numpy()` can return a read-only array, so in-place `&=` on it fails.
 - Agreed the modeling roadmap and setup (see decisions.md).
 - Built the modeling dataset (`python -m trading.modeling.dataset`, 27 s): 570 weeks x 725 stocks; 283,946 rows for 722 stocks, 2016-01-08 to 2026-10-30 (the last row with a full 4-week target); 233,686 train, 2,007 gap, 48,253 test. 31 features; 52-week features cover 90-92% of rows (the first year has no history), the rest 94-100%. 496-505 members per week.
 - Sanity check on training rows only (the real screen is a later PR): mean weekly rank IC is small, as expected. The strongest is short-term reversal (4-week momentum -0.025, 10-week MA gap -0.025, 1-week return -0.016); 12-1 momentum is +0.005 weekly at a 4-week horizon. Forward returns: median +1.2%, 1st/99th percentiles -23%/+26%; SIVB's -100% comes through.
