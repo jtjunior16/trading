@@ -107,6 +107,7 @@ modeling:
   target:
     horizon_weeks: 4      # forward return from the day after the signal to 4 weeks later
     normalize: rank       # ranked across that week's stocks (-0.5 to 0.5)
+    extra_horizons: [1, 12]  # raw fwd_ret_1w / fwd_ret_12w columns, for the screen's decay table
   cross_section:          # applied to stock features, across each week's members
     winsorize: [0.01, 0.99]
     normalize: zscore     # zscore, rank or none

@@ -1,6 +1,15 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Feature selection happens inside each fold; the composite is the benchmark model
+Asked: How should "take the variables that perform well, check they aren't correlated, then combine them" work without biasing the validation scores?
+Chose:
+- `python -m trading.modeling.screen` reports, on train rows only: weekly rank IC per stock feature (mean, Newey-West t, hit rate, by year), decay against 1-, 4- and 12-week forward returns, the pooled within-week rank correlation between features, greedy clusters at |rho| >= 0.7 (strongest feature leads), and the leaders' VIF.
+- `CompositeModel` repeats that selection inside every fold on the fold's training rows: keep features with |t| >= 2, keep each cluster's leader, sign by training IC, predict the equal-weighted mean of the signed z-scores. It is the benchmark the fitted models must beat.
+- Market-wide features have no cross-sectional IC, so the screen and the composite skip them; the tree models get them.
+- The checkpoint ("no stable IC means rethink features") is judged passed but weak: short-term reversal is consistent (negative IC in 7-9 of 9 years for 1-week and 4-week returns), and the composite has monotone deciles out of sample, but its IC t-stat is 1.1 and the portfolio trails SPY. Continue to the fitted models, which can use interactions and market features.
+Why: Choosing features by their 2019-2024 IC and then scoring on 2019-2024 would make any selection look good. Equal weights are hard to overfit, so they are the honest baseline for regression, trees and the MLP. Clustering first avoids counting one signal several times (4-week momentum and the 10-week MA gap are the same bet).
+
 ## 2026-12-10: Model scoring: yearly walk-forward folds, purge by target end, staggered books
 Asked: How should every model be cross-validated and scored, without touching the 2025-26 test set?
 Chose:
