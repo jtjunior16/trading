@@ -154,6 +154,29 @@ modeling:
     gld_ret: {fn: market_return, params: {symbol: GLD, weeks: 12}}
     curve: {fn: spread_return, params: {long: IEF, short: SHY, weeks: 12}}
     breadth: {fn: breadth, params: {weeks: 40}}
+    # Fundamentals (SEC filings, usable from the day after filing; trading.fundamentals)
+    log_mcap: {fn: market_cap, transforms: [log]}
+    book_to_market: {fn: book_to_market}
+    earnings_yield: {fn: earnings_yield}
+    sales_to_price: {fn: sales_to_price}
+    cash_flow_yield: {fn: cash_flow_yield}
+    roe: {fn: roe}
+    roa: {fn: roa}
+    cfo_to_assets: {fn: cfo_to_assets}
+    accruals: {fn: accruals}
+    gross_profitability: {fn: gross_profitability}
+    operating_margin: {fn: operating_margin}
+    leverage: {fn: leverage}
+    asset_growth: {fn: asset_growth}
+    sales_growth: {fn: sales_growth}
+    share_issuance: {fn: share_issuance}
+    earnings_change_q: {fn: earnings_change_q}
+    # Sector-neutral versions: normalised within each Fama-French industry each week
+    book_to_market_sn: {fn: book_to_market, neutral: sector}
+    earnings_yield_sn: {fn: earnings_yield, neutral: sector}
+    cash_flow_yield_sn: {fn: cash_flow_yield, neutral: sector}
+    cfo_to_assets_sn: {fn: cfo_to_assets, neutral: sector}
+    mom_4_sn: {fn: momentum, params: {lookback: 4}, neutral: sector}
 
 # SEC EDGAR fundamentals (trading.edgar, trading.load_fundamentals). The SEC contact
 # User-Agent comes from SEC_USER_AGENT in .env, never from here.
@@ -173,6 +196,10 @@ edgar:
     liabilities: [Liabilities]
     equity: [StockholdersEquity, StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest]
     shares: ["dei:EntityCommonStockSharesOutstanding", CommonStockSharesOutstanding]
+  # Fama-French 12 industry for members with no SEC SIC code (trading.sectors).
+  sector_overrides:
+    FRC: 11   # First Republic Bank: Money (finance)
+    SBNY: 11  # Signature Bank: Money
   # Members the automatic match can't settle (removed members with an ambiguous or
   # unmatched name). symbol: CIK, or null when the company has no SEC filings.
   # Checked against SEC submissions (name, SIC, filing years) on 2026-12-10.

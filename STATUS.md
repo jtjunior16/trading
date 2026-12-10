@@ -2,7 +2,7 @@
 _Last saved: 2026-12-10 · Updated in every PR (universal-rules §4); /project-format-toolkit:save-state rewrites it at shutdown if it changed since the last PR._
 
 ## Where things stand
-The backtest (#5-#12) and modeling (#13-#19) roadmaps are done; the modeling result was a faint price-based signal (docs/modeling-results.md). Now on the fundamentals roadmap: step 1, SEC EDGAR fundamentals, is in (#20). Next: step 2, fundamental features.
+The backtest (#5-#12) and modeling (#13-#19) roadmaps are done; the modeling result was a faint price-based signal (docs/modeling-results.md). Now on the fundamentals roadmap: SEC EDGAR fundamentals (#20) and point-in-time fundamental features (#21) are in. Next: step 3, rerun the screen and models with fundamentals on validation.
 - Bars (#7): `daily_bars` holds raw and adjusted daily bars, 2016-01-04 to 2026-12-04, from Alpaca's SIP feed, for 35 ETFs and 725 of the 727 S&P 500 members since 2016 (1.7M rows per adjustment). Loader: `uv run --env-file .env python -m trading.load_bars` (full reload, ~6 min; needs `sp500_membership` loaded first). Member bars are stitched to predecessor tickers (`sp500.predecessor_tickers` + `ticker_renames`) and bounded to runs overlapping membership plus 63 sessions (`trading.stock_bars`). Member price coverage >= 98.6% every day. Alpaca's broken spin-off adjustments are repaired at load (`repair_spinoffs`: that day's adjusted return set to zero).
 - Backtest engine (#5): `trading.backtest.run_backtest(prices, weights, tradable=, delist_returns=, cost_bps=5)`, `trading.data.load_prices`, `trading.metrics.summarize`. One-day execution lag, point-in-time tradable mask, delisting exits (-30% default; `delist_returns` as a dict or Series, #9), gaps carried.
 - S&P 500 membership (#6): `uv run --env-file .env python -m trading.load_sp500` rebuilds it from Wikipedia into `sp500_changes` and `sp500_membership` (periods [start, end)). 727 tickers were members at some point since 2016; 503-507 members on every business day; no anomalies since 2016. `trading.sp500.membership_mask(periods, dates)` gives the engine's `tradable` table. Renames live in `config.yaml` under `sp500.ticker_renames`.
@@ -17,14 +17,15 @@ The backtest (#5-#12) and modeling (#13-#19) roadmaps are done; the modeling res
 - MLP (#18): `--model mlp` (`trading.modeling.mlp`), scikit-learn MLPRegressor (32, 16), 3 seeds averaged. Best single model: IC +0.023 (t 1.45), 16.8% / Sharpe 0.76 (SPY 16.8% / 0.90), 2019-2024.
 - Ensemble and test set (#19): `uv run --env-file .env python -m trading.modeling.ensemble --method mean|stacked` blends saved member predictions (default composite, ols, lgbm, mlp). `python -m trading.modeling.final_test` was run once (2026-12-10) and refuses to rerun while `data/processed/experiments/_test_run/` holds its result: 14.4% CAGR / Sharpe 0.69 vs SPY 12.3% / 0.74 and momentum 20.6% / 0.76 (2025-01 to 2026-12). Write-up: docs/modeling-results.md.
 - Fundamentals (#20): `uv run --env-file .env python -m trading.load_fundamentals [--refresh]` maps members to SEC CIKs (`company_ciks`: CIK, how matched, SEC name, SIC code) and loads first-reported XBRL values (`fundamentals`: CIK, item, period, form, filed date, value) for 9 items; config.yaml `edgar.items` (field fallbacks) and `edgar.cik_overrides`. Needs `SEC_USER_AGENT` in .env (quoted). 333,857 rows for 710 companies; coverage 94-99% for revenue, net income, cash flow, assets, equity; gross profit 41%. FRC and SBNY have no SEC data.
+- Fundamental features (#21): `trading.fundamentals` builds weekly point-in-time tables (TTM flows from derived quarters, latest balance-sheet values, split-adjusted market cap; a value is usable the day after it was filed); 16 features in `trading.modeling.features` plus 5 sector-neutral versions (`neutral: sector`); `sector` column = Fama-French 12 industry from SIC (`trading.sectors`). Dataset now 52 features, rebuild ~95 s. Train-row sanity IC: quality slightly positive, value negative in 2016-2024, nothing beats reversal.
 - Full refresh order: `load_sp500` -> `load_bars` -> `load_corporate_actions` -> `load_fundamentals` -> `trading.modeling.dataset`.
 - Postgres runs in Docker (`docker compose up -d` / `down`). Docker Desktop must be running first.
 
 ## Roadmap (agreed order; keep surfacing it)
 Fundamentals roadmap (agreed 2026-12-10):
 1. ✓ SEC EDGAR fundamentals: CIK map, first-reported values, SIC codes (#20).
-2. ▶ Fundamental features: value (book-to-market, earnings yield, sales/price), quality (ROE, cash flow/assets, accruals), investment (asset growth), usable from filing date; sector from SIC; sector-neutral variants.
-3. Rerun the screen and models with fundamentals, on validation only (test set spent; deflated Sharpe counts all trials).
+2. ✓ Fundamental features: value, quality, growth, size, usable the day after filing; FF12 sector from SIC; sector-neutral variants (#21).
+3. ▶ Rerun the screen and models with fundamentals, on validation only (test set spent; deflated Sharpe counts all trials).
 Optional 4th: turnover reduction (longer holds, rank-change bands).
 
 Backtest roadmap, done: ✓ 1. delisted-data check · ✓ 2. engine (#5) · ✓ 3. Phase 2 data: membership (#6), bars (#7), spin-off repair (#8), delisting returns (#10) · ✓ 4. baselines: ETF (#11), stock-level (#12).

@@ -48,8 +48,10 @@ def dataset(bars):
 
 def test_dataset_columns_and_rows(dataset):
     panel, cfg, df = dataset
-    assert list(df.columns[:6]) == ["date", "symbol", "split", "target_end", "fwd_ret", "target"]
-    assert list(df.columns[6:]) == ["mom_4", "mom_12", "vol", "spy_trend"]
+    meta = ["date", "symbol", "split", "target_end", "fwd_ret", "target", "sector"]
+    assert list(df.columns[:7]) == meta
+    assert list(df.columns[7:]) == ["mom_4", "mom_12", "vol", "spy_trend"]
+    assert df["sector"].between(1, 12).all()
     assert not df.duplicated(["date", "symbol"]).any()
     assert df["fwd_ret"].notna().all() and df["target"].notna().all()
     assert df["target"].between(-0.5, 0.5).all()
