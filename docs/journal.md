@@ -2,6 +2,9 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-10
+- Ensembles of composite, OLS, LightGBM and MLP (validation 2019-2024): rank mean IC +0.024 (t 1.74, positive 5 of 6 years), 16.2% / Sharpe 0.73; stacked IC +0.017 (t 1.24), 15.1% / 0.68. Member rank correlations 0.13-0.47. Stacked weights swung from year to year (LightGBM 0.00-0.25). The pre-registered rule picked the mean.
+- One-time test-set run (2025-01-06 to 2026-12-04), members refit on 2016-2024: IC +0.023 (t 0.85; 2025 +0.041, 2026 +0.002), member ICs MLP +0.028, OLS +0.024, LightGBM +0.019, composite -0.000. Ensemble 14.4% CAGR, Sharpe 0.69, max DD -20.7%, 20.6x turnover; SPY 12.3% / 0.74 / -18.8%; top-50 momentum 20.6% / 0.76 / -28.0%. Daily excess vs SPY Sharpe +0.23 (interval -0.89 to +1.19).
+- Read: the signal is real (the test IC equals validation) but small and costly to trade. The write-up is docs/modeling-results.md.
 - MLP, 2019-2024: IC +0.023 (t 1.45, hit rate 56%), by year +0.060, -0.004, +0.034, +0.028, -0.029, +0.050; deciles flat for 1-5 (+1.02%) then rising to +1.51%; top-50 16.8% CAGR, Sharpe 0.76, max DD -41.2%, 18.3x; daily excess over SPY Sharpe +0.07 (interval -0.60 to +0.70). 190 s per run.
 - Early stopping never fired before the 50-epoch cap (one seed stopped at 46). A longer cap could fit more noise; left as is.
 - Tree models, 2019-2024: LightGBM IC +0.015 (t 1.03, hit rate 53%), by year +0.052, +0.004, +0.036, +0.026, -0.041, +0.015; deciles mostly rising (+0.98% to +1.30%); top-50 14.1% CAGR, Sharpe 0.63, max DD -42.7%, 19.4x. Random forest IC +0.003 (t 0.17), 11.8% / 0.58. SPY 16.8% / 0.90. 62 s and 110 s per run.

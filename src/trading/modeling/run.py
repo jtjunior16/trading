@@ -74,12 +74,21 @@ def load_dataset() -> pd.DataFrame:
 
 
 def backtests(
-    weights: pd.DataFrame, engine: sa.Engine, start: date, test_start: date, ev: EvalSettings
+    weights: pd.DataFrame,
+    engine: sa.Engine,
+    start: date,
+    cut_before: date | None,
+    ev: EvalSettings,
 ) -> tuple[dict[str, BacktestResult], pd.Timestamp]:
-    """The model's portfolio, SPY and top-50 momentum on prices cut before `test_start`."""
+    """The model's portfolio, SPY and top-50 momentum, and the model's first trading day.
+
+    cut_before: drop prices from this date on (the test start, for validation
+    runs); None keeps every price (only the one-time test-set run).
+    """
     prices, u = load_sp500_universe(engine, start, ["SPY"])
-    prices = prices.loc[: pd.Timestamp(test_start) - pd.Timedelta(days=1)]
-    assert prices.index.max() < pd.Timestamp(test_start)
+    if cut_before is not None:
+        prices = prices.loc[: pd.Timestamp(cut_before) - pd.Timedelta(days=1)]
+        assert prices.index.max() < pd.Timestamp(cut_before)
     weights = weights.reindex(columns=[c for c in weights.columns if c in prices.columns])
     kw = {"tradable": u.tradable, "delist_returns": u.delist_returns, "cost_bps": ev.cost_bps}
     results = {
@@ -149,6 +158,39 @@ def main(argv: list[str] | None = None) -> None:
     importance = {}
     if args.importance and folds:
         importance = fold_importance(fitted[folds[-1].name], df, features, folds[-1])
+    report(
+        preds,
+        name,
+        cfg,
+        ev,
+        cut_before=cfg.test_start,
+        extra={
+            "model": args.model,
+            "cv": cv.__dict__,
+            "fitted": {fold: repr(m) for fold, m in fitted.items()},
+            "importance": {k: v.round(6).to_dict() for k, v in importance.items()},
+        },
+    )
+
+
+def report(
+    preds: pd.DataFrame,
+    name: str,
+    cfg,
+    ev: EvalSettings,
+    cut_before: date | None,
+    extra: dict | None = None,
+    out_dir=None,
+    count_trial: bool = True,
+) -> dict:
+    """Print and save IC, deciles and the backtest for out-of-sample predictions.
+
+    preds: date, symbol, pred, target, fwd_ret (as `cross_validate` returns).
+    cut_before: see `backtests`. Saves predictions.parquet and summary.json to
+    `out_dir` (default experiments/<name>); a saved summary.json counts as a
+    trial for the deflated Sharpe unless count_trial is False (it's then
+    written as result.json).
+    """
     ic = ic_by_date(preds)
     ics = ic_summary(ic, cfg.horizon)
     deciles = decile_returns(preds)
@@ -166,7 +208,7 @@ def main(argv: list[str] | None = None) -> None:
 
     weights = prediction_weights(preds, ev.top_n, ev.holding_weeks)
     engine = sa.create_engine(require_env("DATABASE_URL"))
-    results, start = backtests(weights, engine, load_settings().start_date, cfg.test_start, ev)
+    results, start = backtests(weights, engine, load_settings().start_date, cut_before, ev)
     table = pd.DataFrame({k: summarize(r, start=start) for k, r in results.items()}).T
     print(f"\nBacktest {start.date()} to {table['end'].iloc[0]}, {ev.cost_bps:g} bps per trade:")
     shown = table[["cagr", "volatility", "sharpe", "max_drawdown", "annual_turnover"]].astype(float)
@@ -185,7 +227,8 @@ def main(argv: list[str] | None = None) -> None:
     boot = bootstrap_sharpe(rets, ev.bootstrap_samples, ev.bootstrap_block_days)
     excess = rets - results["spy"].returns.loc[start:]
     boot_x = bootstrap_sharpe(excess, ev.bootstrap_samples, ev.bootstrap_block_days)
-    n_trials = trials_so_far()
+    # A run that isn't a trial (the pre-registered test-set run) is judged as one try.
+    n_trials = trials_so_far() if count_trial else 1
     dsr = deflated_sharpe(rets, n_trials)
     print(
         f"Sharpe {boot['sharpe']:.2f}, 95% interval {boot['low']:.2f} to {boot['high']:.2f}; "
@@ -197,13 +240,12 @@ def main(argv: list[str] | None = None) -> None:
         f"(hurdle {dsr['hurdle_annual']:.2f})"
     )
 
-    out = EXPERIMENTS_DIR / name
+    out = out_dir or EXPERIMENTS_DIR / name
     out.mkdir(parents=True, exist_ok=True)
     preds.to_parquet(out / "predictions.parquet", index=False)
     summary = {
-        "model": args.model,
+        **(extra or {}),
         "run_at": pd.Timestamp.now().isoformat(timespec="seconds"),
-        "cv": cv.__dict__,
         "evaluation": ev.__dict__,
         "ic": ics,
         "deciles": deciles.to_dict(),
@@ -211,11 +253,11 @@ def main(argv: list[str] | None = None) -> None:
         "bootstrap_sharpe": boot,
         "bootstrap_excess_vs_spy": boot_x,
         "deflated_sharpe": dsr,
-        "fitted": {fold: repr(m) for fold, m in fitted.items()},
-        "importance": {k: v.round(6).to_dict() for k, v in importance.items()},
     }
-    (out / "summary.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+    fname = "summary.json" if count_trial else "result.json"
+    (out / fname).write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
     print(f"\nSaved to {out.relative_to(ROOT)}")
+    return summary
 
 
 if __name__ == "__main__":
