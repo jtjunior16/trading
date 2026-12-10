@@ -1,6 +1,20 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Modeling setup: weekly stock panel, 4-week ranked target, sealed 2025-26 test set
+Asked: How should the modeling phase (regressions, transforms and lags, random forest, NN, an ensemble, correlation-based feature selection) be set up?
+Chose:
+- The models predict which S&P 500 members will do best over the next 4 weeks compared with the other members (cross-sectional), not the market's direction. Stocks only; no ETF market-timing model for now.
+- Weekly data: one row per member per week, dated the week's last trading day (normally Friday). Features use data up to that day.
+- Target: the forward return from the day after the signal to the day after the week 4 weeks later (exactly what the engine earns when trading the signal next day and rebalancing every 4 weeks), with gaps carried and delisting returns applied as in the engine. Ranked across that week's members (-0.5 to 0.5).
+- Stock features are winsorised (1%/99%) and z-scored across each week's members; market-wide features (SPY trend and vol, TLT/GLD returns, IEF-SHY, breadth) are left as they are.
+- Features are registry functions configured in config.yaml `modeling.features` with list parameters expanding into variants and transforms (log, sqrt, log1p, diff_k, lag_k, mean_k, pct_k) applied in order.
+- Train and validation: 2016-2024, scored by walk-forward cross-validation (built in the next PR). Test: 2025-01-01 on, sealed, run once with the final ensemble. Rows dated before 2025 whose target reaches into 2025 are labelled `gap` and left out of training.
+- The dataset is a Parquet file (data/processed/features/, gitignored) rebuilt by `python -m trading.modeling.dataset`, not a database table.
+- NN: scikit-learn's MLP first; PyTorch only if it earns a place later.
+- Roadmap, one PR each: panel and features; walk-forward CV and evaluation; feature screen and correlations (checkpoint); linear models; random forest and LightGBM; MLP; ensemble and the test-set run.
+Why: About 700 stocks x 500 weeks gives the models ~280k rows; one market series gives ~500, too few for trees or NNs. Ranking removes the market's level, so a model learns stock selection and a week in 2020 is comparable with one in 2017. Matching the target to the engine's execution means a model scored on the target is scored on what the portfolio would earn. The test set is sealed because after comparing many variants on validation years, the winner partly fits those years by luck; untouched years give an unbiased check. Parquet keeps the dataset fast to rebuild and change without migrations.
+
 ## 2026-12-07: Stock-level baselines pick from point-in-time S&P 500 members
 Asked: How should stock-level baselines (equal weight, top-N momentum) choose stocks on the S&P 500 universe?
 Chose:

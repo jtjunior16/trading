@@ -1,6 +1,12 @@
 # Journal
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
+## 2026-12-10
+- Agreed the modeling roadmap and setup (see decisions.md).
+- Built the modeling dataset (`python -m trading.modeling.dataset`, 27 s): 570 weeks x 725 stocks; 283,946 rows for 722 stocks, 2016-01-08 to 2026-10-30 (the last row with a full 4-week target); 233,686 train, 2,007 gap, 48,253 test. 31 features; 52-week features cover 90-92% of rows (the first year has no history), the rest 94-100%. 496-505 members per week.
+- Sanity check on training rows only (the real screen is a later PR): mean weekly rank IC is small, as expected. The strongest is short-term reversal (4-week momentum -0.025, 10-week MA gap -0.025, 1-week return -0.016); 12-1 momentum is +0.005 weekly at a 4-week horizon. Forward returns: median +1.2%, 1st/99th percentiles -23%/+26%; SIVB's -100% comes through.
+- Gotchas: a boolean frame with NaN `.where()` turns into object dtype (breadth broke on it); the leakage test caught it. pandas' Spearman correlation needs scipy, which isn't installed; ranking then Pearson is the same thing.
+
 ## 2026-12-07
 - Stock-level baselines (step 4B), 2017-02-01 to 2026-12-04, 5 bps: point-in-time equal-weight S&P 500 (monthly) CAGR 12.0% (vol 18.7%, max DD -39.8%, Sharpe 0.70, 0.7x turnover); top-50 12-1 momentum within the S&P 500 14.0% (24.2%, -35.9%, 0.66, 7.6x). SPY did 14.3% / 0.83. Momentum matched SPY's return with a third more volatility; it lagged badly in 2021 (+17% vs +30% for equal weight) and won 2022 (-0.2% vs -11%) and 2024-26.
 - Validation: the equal-weight portfolio tracks RSP (fetched from Alpaca for the check, not stored): 12.0% vs 11.7% CAGR, max DD -39.8% vs -39.1%, yearly returns within about 1 point every year. RSP's 0.20% fee and quarterly rebalance explain the gap. It holds 498-504 stocks; 89 delisting exits, all with a computed return (mean -2%, SIVB and FRC included).

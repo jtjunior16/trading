@@ -98,3 +98,45 @@ backtest:
       strategy: top_momentum
       universe: sp500
       params: {lookback: 252, skip: 21, top: 50, rebalance: ME}
+
+# Modeling dataset (trading.modeling), built by `python -m trading.modeling.dataset`.
+# One row per S&P 500 member per week; see docs/decisions.md (2026-12-10).
+modeling:
+  frequency: W-FRI        # weeks end on Friday; a row is dated the week's last trading day
+  test_start: 2025-01-01  # sealed test set from here on: never used for tuning
+  target:
+    horizon_weeks: 4      # forward return from the day after the signal to 4 weeks later
+    normalize: rank       # ranked across that week's stocks (-0.5 to 0.5)
+  cross_section:          # applied to stock features, across each week's members
+    winsorize: [0.01, 0.99]
+    normalize: zscore     # zscore, rank or none
+  # name: {fn: <trading.modeling.features function>, params: {...}, transforms: [...]}
+  # A list parameter expands into one feature per value (mom -> mom_1, mom_4, ...).
+  # Transforms run in order before normalisation: log, log1p, sqrt, diff_k, lag_k,
+  # mean_k (k-week rolling mean), pct_k. Windows are in weeks.
+  features:
+    mom: {fn: momentum, params: {lookback: [1, 4, 12, 26, 52]}}
+    mom_12_1: {fn: momentum, params: {lookback: 52, skip: 4}}
+    mom_12_avg4: {fn: momentum, params: {lookback: 12}, transforms: [mean_4]}
+    mom_12_chg4: {fn: momentum, params: {lookback: 12}, transforms: [diff_4]}
+    vol: {fn: realized_vol, params: {weeks: [4, 12, 52]}, transforms: [log]}
+    down_vol: {fn: downside_vol, params: {weeks: 12}, transforms: [log]}
+    dist_high: {fn: dist_from_high, params: {weeks: 52}}
+    dist_low: {fn: dist_from_low, params: {weeks: 52}}
+    max_dd: {fn: max_drawdown, params: {weeks: 52}}
+    ma_gap: {fn: price_to_ma, params: {weeks: [10, 40]}}
+    ma_cross: {fn: ma_crossover, params: {fast: 10, slow: 40}}
+    dollar_vol: {fn: dollar_volume, params: {weeks: 4}, transforms: [log]}
+    dollar_vol_sqrt: {fn: dollar_volume, params: {weeks: 4}, transforms: [sqrt]}
+    volume_ratio: {fn: volume_ratio, params: {short: 4, long: 52}, transforms: [log]}
+    amihud: {fn: amihud, params: {weeks: 12}, transforms: [log]}
+    beta: {fn: beta, params: {weeks: 52}}
+    corr_spy: {fn: market_correlation, params: {weeks: 52}}
+    idio_vol: {fn: idio_vol, params: {weeks: 52}, transforms: [log]}
+    # Market-wide (same value for every stock that week; not normalised)
+    spy_trend: {fn: market_trend, params: {symbol: SPY, weeks: 40}}
+    spy_vol: {fn: market_vol, params: {symbol: SPY, weeks: 4}, transforms: [log]}
+    tlt_ret: {fn: market_return, params: {symbol: TLT, weeks: 12}}
+    gld_ret: {fn: market_return, params: {symbol: GLD, weeks: 12}}
+    curve: {fn: spread_return, params: {long: IEF, short: SHY, weeks: 12}}
+    breadth: {fn: breadth, params: {weeks: 40}}
