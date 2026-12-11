@@ -1,6 +1,12 @@
 # Journal
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
+## 2026-12-10 (fundamental models)
+- Reproduction: `--features price` (31 inputs) gives exactly the earlier composite (IC +0.0151, Sharpe 0.63) and OLS (+0.0133, 0.74). A first attempt gave 32 inputs: the new sector-neutral reversal had slipped into the price set, so sector-neutral features are now left out of it.
+- Seven pre-registered trials (2019-2024 validation): composite all features IC +0.011 (t 0.80), Sharpe 0.58; composite fundamentals only -0.006 (t -0.48), 0.56, 4.3x turnover; OLS +0.014 (1.15), 0.71; LightGBM +0.009 (0.55), 0.62; LightGBM with sector +0.022 (1.33), 0.63; MLP +0.025 (1.72), 0.75; ensemble (composite, OLS, LightGBM with sector, MLP) +0.026 (t 1.76), 18.1% CAGR, Sharpe 0.76 (interval 0.01 to 1.60), 19.9x turnover, excess Sharpe vs SPY +0.19.
+- Verdict under the pre-registered rule: no clear improvement. IC t (1.76 vs 1.74) and Sharpe (0.76 vs 0.73) improved, but the deflated Sharpe at 20 trials is 0.49, below the 0.55 bar.
+- The fold-by-fold fundamentals-only composite picked cash flow / assets and similar quality signals; they were positive in 2019-2020 and negative in 2021-2024. LightGBM's top split with the sector label was the sector itself.
+
 ## 2026-12-10 (fundamentals)
 - Fundamental features in the dataset (rebuild 94 s, 52 features). Coverage of rows: ROA, cash flow/assets, accruals, asset growth 98%; earnings change 96%; ROE 93%; log market cap, earnings yield, cash-flow yield, sales growth 91-92%; share issuance 90%; book-to-market 87%; operating margin 73%; leverage 67%; gross profitability 40%.
 - Checks on Apple, week of 2024-11-08 (after its FY2024 10-K): TTM revenue 391,035M, net income 93,736M, equity 56,950M, 15.116B shares, raw close 226.96, market cap 3.43T, book-to-market 0.0166; the week before the filing TTM revenue was 385,603M (through June). Market cap is continuous through Apple's 4:1 split (2.13T -> 2.07T) and Nvidia's 10:1 split (3.25T -> 3.11T).

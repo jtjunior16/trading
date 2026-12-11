@@ -77,12 +77,52 @@ The test set is now spent, so any new variant has to be judged on validation, wi
 - **Add information the models don't have:** fundamentals (value, quality, earnings revisions) and full sector history (for sector-neutral signals). Price data on its own looks close to exhausted.
 - **Paper-trade the ensemble on Alpaca** alongside SPY and momentum. That gives a live, cost-inclusive check without real money.
 
+## With fundamentals (validation only, 2019–2024)
+
+_Added 2026-12-10 (fundamentals roadmap, #20–#22). The test set was already spent, so this is validation only. The comparison and the bar were fixed in [decisions.md](decisions.md) before any run._
+
+**Short answer: no clear improvement.** The ensemble with fundamentals edged past the price-only ensemble on IC t (1.76 vs 1.74) and Sharpe (0.76 vs 0.73). But seven more trials raised the deflated-Sharpe hurdle, and its deflated Sharpe fell to 0.49, below the 0.55 bar. Under the pre-registered rule, that's no clear improvement.
+
+**What was added:** 16 fundamental features from SEC filings, each usable the day after it was filed (value, quality, growth, size), plus sector-neutral versions and a Fama-French industry label.
+
+**Screen (train rows, 2016–2024):**
+- No fundamental feature beats short-term reversal (|t| ≈ 2.1).
+- The most consistent were leverage (+0.017, t 1.77), asset growth (+0.014, t 1.67) and cash flow / assets (+0.016, t 1.36; positive in 7 of 9 years).
+- Value pointed the wrong way (book-to-market −0.013). It was positive only in the 2021–22 value rally.
+
+| Model (2019–2024) | IC | t | Spread | CAGR | Sharpe | Turnover | Excess Sharpe vs SPY |
+|---|---|---|---|---|---|---|---|
+| Composite, price only | +0.015 | 1.07 | +0.46% | 14.4% | 0.63 | 23.6x | −0.03 |
+| Composite, all features | +0.011 | 0.80 | +0.29% | 12.9% | 0.58 | 22.4x | −0.12 |
+| Composite, fundamentals only | −0.006 | −0.48 | −0.67% | 10.9% | 0.56 | 4.3x | −0.55 |
+| OLS, price only | +0.013 | 1.21 | +0.30% | 15.9% | 0.74 | 19.2x | +0.01 |
+| OLS, all features | +0.014 | 1.15 | +0.23% | 15.6% | 0.71 | 16.4x | −0.01 |
+| LightGBM, price only | +0.015 | 1.03 | +0.32% | 14.1% | 0.63 | 19.4x | −0.06 |
+| LightGBM, all features | +0.009 | 0.55 | +0.26% | 14.3% | 0.62 | 16.5x | −0.02 |
+| LightGBM, all + sector | +0.022 | 1.33 | +0.37% | 14.9% | 0.63 | 15.1x | +0.02 |
+| MLP, price only | +0.023 | 1.45 | +0.49% | 16.8% | 0.76 | 18.3x | +0.07 |
+| MLP, all features | +0.025 | 1.72 | +0.73% | 17.8% | 0.75 | 17.9x | +0.16 |
+| **Ensemble, price only** | +0.024 | 1.74 | +0.46% | 16.2% | 0.73 | 21.5x | +0.04 |
+| **Ensemble, with fundamentals** | +0.026 | 1.76 | +0.56% | 18.1% | 0.76 | 19.9x | +0.19 |
+| SPY | | | | 16.8% | 0.90 | | |
+
+**What we learned:**
+1. **Fundamentals on their own didn't predict 4-week returns here.** Picked fold by fold, the fundamentals-only composite was negative out of sample, positive in 2019–2020 and negative in 2021–2024. What looked good in earlier years (cash flow / assets, then value) didn't persist.
+2. **They helped the flexible models a little.** The MLP's IC t rose from 1.45 to 1.72 and its decile spread from +0.49% to +0.73%. LightGBM improved only once given the sector label (t 1.03 to 1.33); the sector became its top split. OLS and the composite got slightly worse: more columns, more noise.
+3. **The ensemble is the best result so far on most measures,** with 18.1% CAGR and the first Sharpe interval whose lower bound is above zero (0.01 to 1.60). It also traded a little less (19.9x). But the gains are small, it trailed in 2023–2024, and after 20 trials it doesn't clear the deflation bar.
+4. **The 4-week horizon may not suit fundamentals.** They change quarterly and are known to work over months to years. Our target rewards reversal, which they don't capture.
+
+**Next options, judged on validation:**
+- A longer horizon or holding period (12 weeks) where slow signals can count, which also cuts turnover.
+- Paper trading for a fresh out-of-sample check.
+- More data: analyst revisions and earnings-surprise timing, the fundamental signals with the strongest record at short horizons.
+
 ## Reproduce
 
 ```
 uv run --env-file .env python -m trading.modeling.dataset
 uv run python -m trading.modeling.screen
-uv run --env-file .env python -m trading.modeling.run --model <composite|ols|ridge|lasso|enet|rf|lgbm|mlp>
+uv run --env-file .env python -m trading.modeling.run --model <composite|ols|ridge|lasso|enet|rf|lgbm|mlp> [--features all|price|fundamental] [--sector]
 uv run --env-file .env python -m trading.modeling.ensemble --method mean
 ```
 

@@ -1,6 +1,11 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Verdict: fundamentals give no clear improvement at the 4-week horizon
+Asked: Did the fundamental features improve the models, by the rule fixed before the runs?
+Chose: No clear improvement. The ensemble with fundamentals beat the price-only ensemble on IC t (1.76 vs 1.74) and Sharpe (0.76 vs 0.73), but its deflated Sharpe at 20 trials is 0.49, below the 0.55 bar. The fundamental features and code stay (they cost nothing to keep and help the MLP and LightGBM slightly); the price-only ensemble remains the reference result.
+Why: The pre-registered rule needs all three conditions. The gains are within noise after seven more trials, the fundamentals-only composite was negative out of sample, and the ensemble trailed in 2023-2024. A 4-week target mostly rewards reversal, which fundamentals don't capture; testing a longer horizon is the natural next step.
+
 ## 2026-12-10: Pre-registered test of whether fundamentals help (validation only)
 Asked: How do we judge whether the fundamental features improve the models, now that the test set is spent?
 Chose (fixed before any run):
