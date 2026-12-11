@@ -16,6 +16,20 @@ uv run streamlit run app/dashboard.py
 
 Its pages are Leaderboard, Model detail, Compare, Features, Integrity (trial count and the bar a result must clear to beat luck) and Glossary. Hover any column header or metric to see its definition. Findings so far are in [docs/modeling-results.md](docs/modeling-results.md). This is research, not investment advice.
 
+### More views
+
+**Leaderboard:** every scored run, sortable, next to SPY and top-50 momentum over the same dates. The header shows how many runs have been tried and the Sharpe a run would reach by luck after that many tries.
+
+![Leaderboard](docs/images/leaderboard.png)
+
+**Model detail:** one run's metrics, with its growth of $1 against momentum and SPY, and its drawdown (fall from the running peak).
+
+![Model detail](docs/images/model-detail.png)
+
+**Features:** how well each input predicted returns on its own (IC, information coefficient), with a plain-language definition, and IC by year as a heatmap (blue = predicted well, red = backwards).
+
+![Features](docs/images/features.png)
+
 ## Setup
 ```bash
 uv sync                                          # creates .venv and installs locked dependencies
