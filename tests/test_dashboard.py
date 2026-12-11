@@ -89,7 +89,7 @@ def test_leaderboard_shows_trials_and_hurdle_with_help(experiments):
     tiles = {m.label: m for m in at.metric}
     assert tiles["Trials"].value == "2"
     assert tiles["Trials"].help and tiles["Luck hurdle"].help
-    assert len(at.dataframe) == 1
+    assert len(at.dataframe) == 2  # benchmarks and runs
 
 
 def test_every_shown_column_has_hover_help():
@@ -201,3 +201,18 @@ def test_detail_shows_an_ensembles_feature_set_from_its_members(tmp_path, monkey
     at.run(timeout=60)
     assert at.selectbox[0].value == "ens"  # best Sharpe first
     assert "features: all" in at.caption[0].value
+
+
+def test_leaderboard_tables_have_no_empty_cells(experiments):
+    """Streamlit prints empty cells as "None", so neither table may have any."""
+    at = AppTest.from_string("from trading.dashboard import leaderboard\nleaderboard.render()")
+    at.run(timeout=60)
+    assert len(at.dataframe) == 2  # benchmarks, then runs
+    bench, runs = (d.value for d in at.dataframe)
+    assert list(bench["run"]) == ["SPY (buy and hold)", "Top-50 momentum"]
+    assert not bench.isna().any().any() and not runs.isna().any().any()
+    for opt in at.radio[0].options:
+        at.radio[0].set_value(opt).run(timeout=60)
+        assert not at.exception
+        for d in at.dataframe:
+            assert not d.value.isna().any().any(), opt

@@ -2,6 +2,7 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-10 (dashboard)
+- Leaderboard: SPY and momentum moved to their own "Benchmarks" table with only the columns they have, so no table has empty cells. The new test checks the tables Streamlit actually renders (AppTest), across all three run views.
 - README: added Leaderboard, Model detail and Features screenshots (docs/images/). The user's retake showed the #26 dash fix doesn't work in Streamlit: its table component prints empty cells as "None" whatever the pandas Styler says. The unit test only checked the Styler's HTML, so it passed.
 - README: added a "What it looks like" section with the user's Compare screenshot (docs/images/compare.png, 1406x732) and how to launch the dashboard. The repo is public.
 - From the user's next screenshots: reference rows printed "None" for empty cells; feature definitions said "10 weeks-week moving average" and tagged every momentum feature as 12-1; the detail page called ensemble_fund's features "mixed" (it built the leaderboard from that run alone, so it couldn't see the members). All fixed; a test now rejects any "weeks-week" wording and caught two more (SPY trend, breadth).
