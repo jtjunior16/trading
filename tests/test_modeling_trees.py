@@ -83,3 +83,21 @@ def test_tree_specs():
         tuned_tree("xgb")
     with pytest.raises(ValueError):
         make_model("rf:deep")
+
+
+def test_lgbm_splits_sector_as_a_category():
+    """Sector 2 does well, 1 and 3 badly: a category, not an ordered number."""
+    rng = np.random.default_rng(1)
+    weeks = pd.date_range("2016-01-08", periods=120, freq="W-FRI")
+    rows = []
+    for w in weeks:
+        sec = rng.integers(1, 4, size=60)
+        ret = np.where(sec == 2, 0.03, -0.015) + rng.normal(scale=0.02, size=60)
+        rows += [(w, float(s), r) for s, r in zip(sec, ret, strict=True)]
+    df = pd.DataFrame(rows, columns=["date", "sector", "fwd_ret"])
+    y = df.groupby("date")["fwd_ret"].rank(pct=True) - 0.5
+    X = df[["sector"]].set_axis(pd.DatetimeIndex(df["date"]), axis=0)
+    m = LGBMModel(n_estimators=30, num_leaves=3, min_child_samples=50).fit(X, y)
+    pred = pd.Series(m.predict(X)).groupby(df["sector"].to_numpy()).mean()
+    assert pred[2.0] > pred[1.0] and pred[2.0] > pred[3.0]
+    assert m.est.booster_.dump_model()["feature_infos"]["Column_0"]["values"]  # categorical

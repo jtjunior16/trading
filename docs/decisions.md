@@ -1,6 +1,15 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Pre-registered test of whether fundamentals help (validation only)
+Asked: How do we judge whether the fundamental features improve the models, now that the test set is spent?
+Chose (fixed before any run):
+- Judged on the 2019-2024 walk-forward folds only. Every run counts as a trial for the deflated Sharpe (13 before this). Price-only results (#13-#19) stay as the comparison; new runs get new names.
+- Runs, 7 trials: composite_fund (all 47 stock features, selected inside each fold), composite_fundonly (fundamental features only), ols_fund, lgbm_fund, lgbm_fund_sector (sector as a categorical feature), mlp_fund, ensemble_fund (rank mean of composite_fund, ols_fund, the better of the two LightGBM runs by validation IC, mlp_fund).
+- Verdict: fundamentals help only if ensemble_fund beats the price-only ensemble (IC +0.0236, t 1.74, Sharpe 0.73) on both the IC t-stat and Sharpe, and its deflated Sharpe at the new trial count is at least 0.55 (the price-only ensemble's). Otherwise: no clear improvement, whatever single models show.
+- `--features price` is the price-only set: price and market features without sector-neutral versions (which need the SEC sector label). It reproduces the earlier composite and OLS results exactly (checked, not counted as trials).
+Why: With the test set gone, the main protection against fooling ourselves is fixing the comparison and the bar before looking. Requiring both IC and Sharpe to improve, and the deflated Sharpe not to fall, guards against a lucky single metric after more trials.
+
 ## 2026-12-10: Fundamental features: usable the day after filing, TTM from derived quarters, FF12 sectors
 Asked: How should the EDGAR values become weekly, point-in-time features?
 Chose:

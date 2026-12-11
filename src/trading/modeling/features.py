@@ -51,18 +51,28 @@ NEUTRAL = (None, "sector")
 class Registered:
     fn: Callable
     kind: str  # "stock" or "market"
+    group: str = "price"  # "price", "fundamental" or "market": for choosing feature sets
 
 
 FEATURES: dict[str, Registered] = {}
 
 
-def feature(kind: str = "stock"):
-    """Register a feature function under its own name."""
+GROUPS = ("price", "fundamental", "market")
+
+
+def feature(kind: str = "stock", group: str | None = None):
+    """Register a feature function under its own name.
+
+    group defaults to "market" for market features and "price" otherwise.
+    """
     if kind not in ("stock", "market"):
         raise ValueError(f"kind must be stock or market, got {kind!r}")
+    group = group or ("market" if kind == "market" else "price")
+    if group not in GROUPS:
+        raise ValueError(f"group must be one of {GROUPS}, got {group!r}")
 
     def deco(fn):
-        FEATURES[fn.__name__] = Registered(fn, kind)
+        FEATURES[fn.__name__] = Registered(fn, kind, group)
         return fn
 
     return deco
@@ -238,55 +248,55 @@ def _pos(x: pd.DataFrame) -> pd.DataFrame:
     return x.where(x > 0)
 
 
-@feature()
+@feature(group="fundamental")
 def market_cap(panel: Panel) -> pd.DataFrame:
     """Shares outstanding x raw close (split-adjusted share count)."""
     return _pos(_fund(panel, "market_cap"))
 
 
-@feature()
+@feature(group="fundamental")
 def book_to_market(panel: Panel) -> pd.DataFrame:
     """Book equity / market cap; missing when equity isn't positive."""
     return _pos(_fund(panel, "equity")) / market_cap(panel)
 
 
-@feature()
+@feature(group="fundamental")
 def earnings_yield(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month net income / market cap (negative when losing money)."""
     return _fund(panel, "net_income") / market_cap(panel)
 
 
-@feature()
+@feature(group="fundamental")
 def sales_to_price(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month revenue / market cap."""
     return _fund(panel, "revenue") / market_cap(panel)
 
 
-@feature()
+@feature(group="fundamental")
 def cash_flow_yield(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month operating cash flow / market cap."""
     return _fund(panel, "op_cash_flow") / market_cap(panel)
 
 
-@feature()
+@feature(group="fundamental")
 def roe(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month net income / book equity (positive equity only)."""
     return _fund(panel, "net_income") / _pos(_fund(panel, "equity"))
 
 
-@feature()
+@feature(group="fundamental")
 def roa(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month net income / total assets."""
     return _fund(panel, "net_income") / _pos(_fund(panel, "assets"))
 
 
-@feature()
+@feature(group="fundamental")
 def cfo_to_assets(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month operating cash flow / total assets."""
     return _fund(panel, "op_cash_flow") / _pos(_fund(panel, "assets"))
 
 
-@feature()
+@feature(group="fundamental")
 def accruals(panel: Panel) -> pd.DataFrame:
     """(Net income - operating cash flow) / assets: earnings not backed by cash."""
     return (_fund(panel, "net_income") - _fund(panel, "op_cash_flow")) / _pos(
@@ -294,43 +304,43 @@ def accruals(panel: Panel) -> pd.DataFrame:
     )
 
 
-@feature()
+@feature(group="fundamental")
 def gross_profitability(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month gross profit / total assets (sparse: many industries don't report it)."""
     return _fund(panel, "gross_profit") / _pos(_fund(panel, "assets"))
 
 
-@feature()
+@feature(group="fundamental")
 def operating_margin(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month operating income / revenue."""
     return _fund(panel, "operating_income") / _pos(_fund(panel, "revenue"))
 
 
-@feature()
+@feature(group="fundamental")
 def leverage(panel: Panel) -> pd.DataFrame:
     """Total liabilities / total assets."""
     return _fund(panel, "liabilities") / _pos(_fund(panel, "assets"))
 
 
-@feature()
+@feature(group="fundamental")
 def asset_growth(panel: Panel) -> pd.DataFrame:
     """Total assets / total assets about a year earlier - 1."""
     return _fund(panel, "assets") / _pos(_fund(panel, "assets_prev")) - 1
 
 
-@feature()
+@feature(group="fundamental")
 def sales_growth(panel: Panel) -> pd.DataFrame:
     """Trailing-12-month revenue / the same a year earlier - 1."""
     return _fund(panel, "revenue") / _pos(_fund(panel, "revenue_prev")) - 1
 
 
-@feature()
+@feature(group="fundamental")
 def share_issuance(panel: Panel) -> pd.DataFrame:
     """Shares outstanding / shares about a year earlier - 1 (negative = buybacks)."""
     return _fund(panel, "shares") / _pos(_fund(panel, "shares_prev")) - 1
 
 
-@feature()
+@feature(group="fundamental")
 def earnings_change_q(panel: Panel) -> pd.DataFrame:
     """(Latest quarter's net income - same quarter a year earlier) / assets."""
     return (_fund(panel, "net_income_q") - _fund(panel, "net_income_q_yago")) / _pos(

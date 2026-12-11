@@ -35,6 +35,7 @@ from trading.modeling.evaluate import (
     permutation_importance,
     prediction_weights,
 )
+from trading.modeling.features import FEATURES
 from trading.modeling.models import cross_validate, make_model
 from trading.modeling.stats import bootstrap_sharpe, deflated_sharpe
 from trading.run_baselines import load_sp500_universe
@@ -102,6 +103,27 @@ def backtests(
     return results, first_trade
 
 
+FEATURE_SETS = ("all", "price", "fundamental")
+
+
+def select_features(columns: list[str], specs, which: str = "all") -> list[str]:
+    """The dataset's feature columns in a set, by each feature function's group.
+
+    price = price and market-wide features (the price-only models of #13-#19),
+    leaving out sector-neutral versions, which need the SEC sector label;
+    fundamental = fundamental features only.
+    """
+    if which == "all":
+        return list(columns)
+    info = {s.name: (FEATURES[s.fn].group, bool(s.neutral)) for s in specs}
+    unknown = [c for c in columns if c not in info]
+    if unknown:
+        raise ValueError(f"dataset columns not in the feature config: {unknown}")
+    if which == "price":
+        return [c for c in columns if info[c][0] in ("price", "market") and not info[c][1]]
+    return [c for c in columns if info[c][0] == "fundamental"]
+
+
 def fold_importance(model, df: pd.DataFrame, features: list[str], fold) -> dict[str, pd.Series]:
     """Permutation importance on the fold's validation rows, plus the model's own measures."""
     va = df.iloc[fold.valid]
@@ -133,17 +155,35 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="print feature importance on the last fold (permutation, plus the model's own)",
     )
+    ap.add_argument(
+        "--features",
+        choices=FEATURE_SETS,
+        default="all",
+        help="all; price (price and market-wide features); fundamental (fundamentals only)",
+    )
+    ap.add_argument(
+        "--sector", action="store_true", help="give the model the sector label (lgbm only)"
+    )
+    ap.add_argument(
+        "--no-trial",
+        action="store_true",
+        help="a reproduction check: save as result.json, not counted as a trial",
+    )
     args = ap.parse_args(argv)
+    if args.sector and not args.model.startswith("lgbm"):
+        raise SystemExit("--sector is supported by lgbm only")
     name = args.name or args.model.replace(":", "_")
 
     cfg = load_modeling_config()
     cv, ev = parse_settings(cfg.raw)
     df = load_dataset()
-    features = feature_columns(df)
+    features = select_features(feature_columns(df), cfg.features, args.features)
+    if args.sector:
+        features = [*features, "sector"]
     folds = walk_forward_splits(
         df, cv.first_valid_year, None, cv.window, cv.rolling_years, cv.embargo_weeks
     )
-    print(f"Model {args.model}: {len(folds)} folds")
+    print(f"Model {args.model}: {len(folds)} folds, {len(features)} inputs ({args.features})")
     for f in folds:
         tr, va = df.iloc[f.train], df.iloc[f.valid]
         print(
@@ -164,8 +204,12 @@ def main(argv: list[str] | None = None) -> None:
         cfg,
         ev,
         cut_before=cfg.test_start,
+        count_trial=not args.no_trial,
         extra={
             "model": args.model,
+            "features": args.features,
+            "sector": args.sector,
+            "inputs": features,
             "cv": cv.__dict__,
             "fitted": {fold: repr(m) for fold, m in fitted.items()},
             "importance": {k: v.round(6).to_dict() for k, v in importance.items()},
