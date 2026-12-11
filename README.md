@@ -2,6 +2,20 @@
 
 Load stock market data from the Alpaca Trading API, backtest strategies, and track a portfolio.
 
+## What it looks like
+
+![Compare view of the model dashboard](docs/images/compare.png)
+
+*The dashboard's Compare view: three models' 2019–2024 validation results side by side. Left, the growth of $1 in each model's top-50 portfolio against SPY. Right, cumulative weekly IC (how well each model ranked stocks, added up week by week).*
+
+The project picks stocks from the S&P 500 as it stood on each date (point in time, delisted members included), using price and SEC-filing features. Models are scored by walk-forward validation and compared in a local dashboard:
+
+```bash
+uv run streamlit run app/dashboard.py
+```
+
+Its pages are Leaderboard, Model detail, Compare, Features, Integrity (trial count and the bar a result must clear to beat luck) and Glossary. Hover any column header or metric to see its definition. Findings so far are in [docs/modeling-results.md](docs/modeling-results.md). This is research, not investment advice.
+
 ## Setup
 ```bash
 uv sync                                          # creates .venv and installs locked dependencies
