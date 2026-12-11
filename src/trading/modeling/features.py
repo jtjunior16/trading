@@ -91,7 +91,7 @@ def _at_weeks(daily: pd.DataFrame | pd.Series, panel: Panel):
 
 @feature()
 def momentum(panel: Panel, lookback: int = 52, skip: int = 0) -> pd.DataFrame:
-    """Return from `lookback` weeks ago to `skip` weeks ago (52 and 4 = 12-1 month momentum)."""
+    """Return from `lookback` weeks ago to `skip` weeks ago."""
     if skip >= lookback:
         raise ValueError(f"skip ({skip}) must be less than lookback ({lookback})")
     c = panel.close
@@ -152,7 +152,7 @@ def max_drawdown(panel: Panel, weeks: int = 52, chunk: int = 200) -> pd.DataFram
 
 @feature()
 def price_to_ma(panel: Panel, weeks: int = 40) -> pd.DataFrame:
-    """Close / its `weeks`-week moving average - 1."""
+    """Close / its moving average over the last `weeks` - 1."""
     c = panel.close
     return c / c.rolling(weeks, min_periods=_minp(weeks)).mean() - 1
 

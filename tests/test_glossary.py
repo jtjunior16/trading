@@ -24,7 +24,11 @@ def test_feature_definitions_read_naturally():
     assert terms["vol_12"].short.startswith(
         "Annualised standard deviation of daily returns over the last 12 weeks."
     )
-    assert "1 week ago" in terms["mom_1"].short
+    assert terms["mom_1"].short.startswith("Return over the last 1 week ")
+    assert "classic 12-1 month momentum" in terms["mom_12_1"].short
+    assert "12-1" not in terms["mom_4"].short
+    assert terms["ma_gap_10"].short.startswith("Close / its moving average over the last 10 weeks")
+    assert not any("weeks-week" in t.short for t in terms.values())
     assert "Sector-neutral" in terms["book_to_market_sn"].short
     assert "SEC filings" in terms["roe"].source
 
