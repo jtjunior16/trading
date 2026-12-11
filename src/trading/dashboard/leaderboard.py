@@ -1,6 +1,5 @@
 """Leaderboard: every run, sortable, with SPY and momentum as reference rows."""
 
-import pandas as pd
 import streamlit as st
 
 from trading.dashboard import data, ui
@@ -26,6 +25,7 @@ SHOWN = [
     "dsr",
     "trials_at_run",
 ]
+BENCHMARK_COLUMNS = ["run", "cagr", "volatility", "sharpe", "max_drawdown", "annual_turnover"]
 KINDS = {
     "Validation trials (2019-2024)": "trial",
     "Reproduction checks": "check",
@@ -75,14 +75,16 @@ def render() -> None:
     shown = pool[SHOWN]
     refs = ex.references(runs, kind)
     if len(refs):
-        refs = refs.assign(family="reference", feature_set="—")
-        shown = pd.concat([refs.reindex(columns=SHOWN), shown], ignore_index=True)
+        # Benchmarks get their own table with only the columns they have: Streamlit prints an
+        # empty cell as "None", whatever formatting the table carries.
         window = f"{refs['start'].iloc[0]} to {refs['end'].iloc[0]}"
-        st.markdown(f"**{kind_label}** · {len(pool)} runs · portfolio window {window}")
+        st.markdown(f"**Benchmarks** · same dates as the runs below ({window})")
+        ui.table(refs[BENCHMARK_COLUMNS], width="stretch")
+    st.markdown(f"**{kind_label}** · {len(pool)} runs")
     ui.table(shown, width="stretch", height=min(38 * (len(shown) + 1) + 4, 760))
     if kind == "trial":
         st.caption(
-            f"Reference rows (SPY, momentum) cover the same dates. A run's Sharpe needs to clear "
-            f"the luck hurdle ({state['hurdle_sharpe']:.2f} after {state['trials']} trials) to "
-            "stand out; its deflated Sharpe already accounts for the trials run before it."
+            f"A run's Sharpe needs to clear the luck hurdle ({state['hurdle_sharpe']:.2f} after "
+            f"{state['trials']} trials) to stand out; its deflated Sharpe already accounts for "
+            "the trials run before it."
         )
