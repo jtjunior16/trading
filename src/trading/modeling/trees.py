@@ -86,7 +86,13 @@ class LGBMModel:
     def fit(self, X: pd.DataFrame, y: pd.Series) -> "LGBMModel":
         self.columns = list(X.columns)
         self.est = lgb.LGBMRegressor(**self.params)
-        self.est.fit(X.to_numpy(dtype=float), np.asarray(y, dtype=float))
+        # A "sector" column (integer industry label) is split on as a category, not a number.
+        cats = [i for i, c in enumerate(self.columns) if c == "sector"]
+        self.est.fit(
+            X.to_numpy(dtype=float),
+            np.asarray(y, dtype=float),
+            categorical_feature=cats or "auto",
+        )
         return self
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:

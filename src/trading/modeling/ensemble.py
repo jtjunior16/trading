@@ -104,6 +104,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Blend saved member predictions and score them.")
     ap.add_argument("--members", default=",".join(MEMBERS))
     ap.add_argument("--method", choices=["mean", "stacked"], default="mean")
+    ap.add_argument("--name", help="experiment name (default: ensemble_<method>)")
     args = ap.parse_args(argv)
     members = args.members.split(",")
     cfg = load_modeling_config()
@@ -117,7 +118,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"  weights {y}: " + ", ".join(f"{k} {v:.2f}" for k, v in w.items()))
     report(
         preds,
-        f"ensemble_{args.method}",
+        args.name or f"ensemble_{args.method}",
         cfg,
         ev,
         cut_before=cfg.test_start,
