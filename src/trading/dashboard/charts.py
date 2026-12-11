@@ -25,6 +25,9 @@ LIGHT = {
     "grid": "#e6e6e6",
     "text": "#191919",
     "muted": "#666666",
+    "hover_bg": "#ffffff",
+    "hover_text": "#191919",
+    "hover_border": "#c8c8c8",
 }
 DARK = {
     "series": ["#338ced", "#e76624", "#00a888", "#d28e05"],
@@ -35,8 +38,14 @@ DARK = {
     "grid": "#2e2e2e",
     "text": "#efefef",
     "muted": "#9c9c9c",
+    "hover_bg": "#2a2a2a",
+    "hover_text": "#efefef",
+    "hover_border": "#4a4a4a",
 }
 MAX_COMPARE = 4
+# Room for the y tick labels plus its title, and the x tick labels (Plotly also grows these
+# margins automatically when labels need more, via automargin).
+MARGIN = {"l": 64, "r": 16, "t": 64, "b": 48}
 ROLE_NAMES = {"model": "Model", "momentum_top50": "Top-50 momentum", "spy": "SPY"}
 
 
@@ -49,16 +58,31 @@ def _layout(
 ) -> go.Figure:
     fig.update_layout(
         title={"text": title, "x": 0, "xanchor": "left", "font": {"size": 15}},
-        margin={"l": 10, "r": 10, "t": 50, "b": 10},
+        margin=MARGIN,
         hovermode="x unified",
+        hoverlabel={
+            "bgcolor": p["hover_bg"],
+            "bordercolor": p["hover_border"],
+            "font": {"color": p["hover_text"], "size": 13},
+        },
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.0, "x": 0, "title": None},
         font={"color": p["text"]},
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
     )
-    fig.update_xaxes(showgrid=False, linecolor=p["grid"], ticks="outside", tickcolor=p["grid"])
+    fig.update_xaxes(
+        showgrid=False,
+        linecolor=p["grid"],
+        ticks="outside",
+        tickcolor=p["grid"],
+        showticklabels=True,
+        automargin=True,
+        tickfont={"color": p["muted"]},
+    )
     fig.update_yaxes(
-        title=y_title,
+        title={"text": y_title, "standoff": 12},
+        automargin=True,
+        tickfont={"color": p["muted"]},
         gridcolor=p["grid"],
         zeroline=True,
         zerolinecolor=p["muted"],
@@ -66,6 +90,15 @@ def _layout(
         tickformat=y_format,
     )
     return fig
+
+
+LINE_HEIGHT = 420
+
+
+def _dated(fig: go.Figure) -> go.Figure:
+    """A time x-axis: a label each year, the full date in the hover header."""
+    fig.update_xaxes(type="date", dtick="M12", tickformat="%Y", hoverformat="%b %d, %Y")
+    return fig.update_layout(height=LINE_HEIGHT)
 
 
 def _role_color(role: str, p: dict) -> str:
@@ -86,7 +119,7 @@ def equity_chart(eq: pd.DataFrame, title: str, dark: bool = False) -> go.Figure:
                 line={"width": 2, "color": _role_color(role, p)},
                 hovertemplate="%{y:$.2f}<extra>" + ROLE_NAMES[role] + "</extra>",
             )
-    return _layout(fig, title, p, "Growth of $1", "$.2f")
+    return _dated(_layout(fig, title, p, "Growth of $1", "$.2f"))
 
 
 def drawdown_chart(dd: pd.DataFrame, title: str, dark: bool = False) -> go.Figure:
@@ -103,7 +136,7 @@ def drawdown_chart(dd: pd.DataFrame, title: str, dark: bool = False) -> go.Figur
                 line={"width": 2, "color": _role_color(role, p)},
                 hovertemplate="%{y:.1%}<extra>" + ROLE_NAMES[role] + "</extra>",
             )
-    return _layout(fig, title, p, "Drawdown", ".0%")
+    return _dated(_layout(fig, title, p, "Drawdown", ".0%"))
 
 
 def multi_line_chart(
@@ -139,7 +172,13 @@ def multi_line_chart(
             line={"width": 2, "color": p["reference"]},
             hovertemplate=fmt + f"<extra>{reference_name}</extra>",
         )
-    return _layout(fig, title, p, y_title, y_format)
+    fig = _layout(fig, title, p, y_title, y_format)
+    dates = [s.index for s in series.values()] + (
+        [reference.index] if reference is not None else []
+    )
+    if dates and all(isinstance(i, pd.DatetimeIndex) for i in dates):
+        fig = _dated(fig)
+    return fig
 
 
 def signed_bar_chart(

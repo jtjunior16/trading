@@ -2,6 +2,8 @@
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
 ## 2026-12-10 (dashboard)
+- Fixed from the user's first screenshot of the Compare page: y-axis numbers were cut off and overlapped by the axis title, the x-axis had no date labels, and hover pop-ups were Plotly's white default with grey text on the dark theme. Causes: 10 px chart margins (Plotly needs room for tick labels), no title standoff, no hover-label styling. Now 64/48 px margins with automargin, a 12 px title standoff, yearly date ticks with the full date in the hover header, and theme-matched pop-ups (dark #2a2a2a with #efefef text, about 13:1 contrast).
+- Checking by eye: headless Edge captures only Streamlit's loading skeleton (the page fills in over a websocket after the shot), but the same chart builders rendered to a static HTML page screenshot fine. Use that to look at chart layout.
 - Dashboard: all six pages render against the real experiments (23 runs; every run opens on the detail page); the leaderboard shows 20 validation trials, 2 reproduction checks and the test-set run in separate views, each with SPY and momentum reference rows. The server starts headless and serves (health ok, HTTP 200). Not yet looked at in a browser: no browser automation on this machine.
 - Streamlit 1.68 deprecates `use_container_width`; the dashboard uses `width="stretch"`.
 - Experiment store: rebuilt daily curves for 23 runs (`python -m trading.modeling.rebuild`); every rebuilt CAGR and Sharpe matched the saved summary within 1e-6. The loader finds 20 trials, 2 reproduction checks and the test-set run; luck hurdle 0.78 at 20 trials over 1,507 validation days, matching the last run's deflated-Sharpe hurdle.

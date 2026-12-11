@@ -136,3 +136,41 @@ def test_signed_bars_and_diverging_heatmap():
     assert heat.data[0].zmid == 0 and heat.data[0].zmin == -heat.data[0].zmax
     empty = charts.heatmap(pd.DataFrame([[np.nan]]), "t")
     assert empty.data[0].zmax == 1.0
+
+
+def _luminance(hex_color: str) -> float:
+    rgb = [int(hex_color.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_hover_popups_match_the_theme_and_are_readable(dark):
+    idx = pd.bdate_range("2020-01-01", periods=5)
+    fig = charts.equity_chart(pd.DataFrame({"model": 1.0, "spy": 1.0}, index=idx), "t", dark)
+    hl = fig.layout.hoverlabel
+    p = charts.palette(dark)
+    assert hl.bgcolor == p["hover_bg"] and hl.font.color == p["hover_text"]
+    assert contrast(hl.bgcolor, hl.font.color) >= 4.5
+    if dark:  # a dark pop-up on the dark theme, not Plotly's white default
+        assert _luminance(hl.bgcolor) < 0.05
+
+
+def test_axes_have_room_and_time_charts_show_dates():
+    idx = pd.bdate_range("2019-01-01", "2024-12-31")
+    fig = charts.equity_chart(pd.DataFrame({"model": 1.0, "spy": 1.0}, index=idx), "t")
+    m = fig.layout.margin
+    assert m.l >= 50 and m.b >= 40  # tick labels and axis titles aren't clipped
+    assert fig.layout.yaxis.automargin and fig.layout.xaxis.automargin
+    assert fig.layout.yaxis.title.standoff >= 8  # title clear of the numbers
+    x = fig.layout.xaxis
+    assert x.type == "date" and x.tickformat == "%Y" and x.showticklabels
+    s = pd.Series(range(len(idx)), index=idx, dtype=float)
+    assert charts.multi_line_chart({"a": s}, "t", "y").layout.xaxis.type == "date"
+    bars = charts.signed_bar_chart(pd.Series({2019: 0.1}), "t", "IC")
+    assert bars.layout.xaxis.type != "date"  # year categories stay categories
