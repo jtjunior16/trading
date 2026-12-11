@@ -76,17 +76,20 @@ def load_dataset() -> pd.DataFrame:
 
 def backtests(
     weights: pd.DataFrame,
-    engine: sa.Engine,
+    engine: sa.Engine | None,
     start: date,
     cut_before: date | None,
     ev: EvalSettings,
+    data=None,
 ) -> tuple[dict[str, BacktestResult], pd.Timestamp]:
     """The model's portfolio, SPY and top-50 momentum, and the model's first trading day.
 
     cut_before: drop prices from this date on (the test start, for validation
     runs); None keeps every price (only the one-time test-set run).
+    data: (prices, universe) from `load_sp500_universe`, to reuse across runs;
+    loaded from `engine` when omitted.
     """
-    prices, u = load_sp500_universe(engine, start, ["SPY"])
+    prices, u = data if data is not None else load_sp500_universe(engine, start, ["SPY"])
     if cut_before is not None:
         prices = prices.loc[: pd.Timestamp(cut_before) - pd.Timedelta(days=1)]
         assert prices.index.max() < pd.Timestamp(cut_before)
@@ -104,6 +107,12 @@ def backtests(
 
 
 FEATURE_SETS = ("all", "price", "fundamental")
+CURVES_FILE = "curves.parquet"
+
+
+def curves_frame(results: dict[str, BacktestResult], start: pd.Timestamp) -> pd.DataFrame:
+    """Daily returns from the model's first trading day: model, spy, momentum_top50."""
+    return pd.DataFrame({k: r.returns.loc[start:] for k, r in results.items()})
 
 
 def select_features(columns: list[str], specs, which: str = "all") -> list[str]:
@@ -287,6 +296,7 @@ def report(
     out = out_dir or EXPERIMENTS_DIR / name
     out.mkdir(parents=True, exist_ok=True)
     preds.to_parquet(out / "predictions.parquet", index=False)
+    curves_frame(results, start).to_parquet(out / CURVES_FILE)
     summary = {
         **(extra or {}),
         "run_at": pd.Timestamp.now().isoformat(timespec="seconds"),

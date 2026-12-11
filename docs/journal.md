@@ -1,6 +1,10 @@
 # Journal
 _Newest first. Short entries as work happens: what was done, what was learned, what surprised us._
 
+## 2026-12-10 (dashboard)
+- Experiment store: rebuilt daily curves for 23 runs (`python -m trading.modeling.rebuild`); every rebuilt CAGR and Sharpe matched the saved summary within 1e-6. The loader finds 20 trials, 2 reproduction checks and the test-set run; luck hurdle 0.78 at 20 trials over 1,507 validation days, matching the last run's deflated-Sharpe hurdle.
+- Glossary: 40 fixed terms plus 52 generated feature entries. Feature descriptions are filled in from each function's docstring with its configured values ("over the last 12 weeks"); two docstrings (momentum, MA crossover) were reworded so the values read naturally.
+
 ## 2026-12-10 (fundamental models)
 - Reproduction: `--features price` (31 inputs) gives exactly the earlier composite (IC +0.0151, Sharpe 0.63) and OLS (+0.0133, 0.74). A first attempt gave 32 inputs: the new sector-neutral reversal had slipped into the price set, so sector-neutral features are now left out of it.
 - Seven pre-registered trials (2019-2024 validation): composite all features IC +0.011 (t 0.80), Sharpe 0.58; composite fundamentals only -0.006 (t -0.48), 0.56, 4.3x turnover; OLS +0.014 (1.15), 0.71; LightGBM +0.009 (0.55), 0.62; LightGBM with sector +0.022 (1.33), 0.63; MLP +0.025 (1.72), 0.75; ensemble (composite, OLS, LightGBM with sector, MLP) +0.026 (t 1.76), 18.1% CAGR, Sharpe 0.76 (interval 0.01 to 1.60), 19.9x turnover, excess Sharpe vs SPY +0.19.
