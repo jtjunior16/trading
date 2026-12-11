@@ -91,7 +91,7 @@ def _at_weeks(daily: pd.DataFrame | pd.Series, panel: Panel):
 
 @feature()
 def momentum(panel: Panel, lookback: int = 52, skip: int = 0) -> pd.DataFrame:
-    """Return from `lookback` weeks ago to `skip` weeks ago (52/4 = 12-1 month momentum)."""
+    """Return from `lookback` weeks ago to `skip` weeks ago (52 and 4 = 12-1 month momentum)."""
     if skip >= lookback:
         raise ValueError(f"skip ({skip}) must be less than lookback ({lookback})")
     c = panel.close
@@ -159,7 +159,7 @@ def price_to_ma(panel: Panel, weeks: int = 40) -> pd.DataFrame:
 
 @feature()
 def ma_crossover(panel: Panel, fast: int = 10, slow: int = 40) -> pd.DataFrame:
-    """Fast moving average / slow moving average - 1."""
+    """Moving average over the last `fast` / moving average over the last `slow` - 1."""
     if fast >= slow:
         raise ValueError(f"fast ({fast}) must be less than slow ({slow})")
     c = panel.close

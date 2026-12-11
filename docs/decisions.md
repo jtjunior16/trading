@@ -1,6 +1,14 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Model-comparison dashboard: local Streamlit app on an experiment store, with a glossary
+Asked: How should models and validation results be compared visually, with definitions of terms like IC and Sharpe on hand?
+Chose:
+- A local Streamlit app (next PR) with five views: leaderboard, model detail, compare, features, integrity. It reads the run folders directly, so new runs appear on refresh. Nothing is published.
+- An experiment store first: `report()` now saves daily return curves (model, SPY, top-50 momentum); `python -m trading.modeling.rebuild` recreated them for the 23 earlier runs from their saved predictions (no refit; each checked against its saved CAGR and Sharpe); `trading.modeling.experiments` turns run folders into tidy tables and computes the trial count and luck hurdle.
+- One source of definitions, `trading.glossary`: every metric, method term and abbreviation (short definition used as hover text, how to read it, formula, source module), plus an entry for every configured feature built from the feature's own description. A test fails if any leaderboard column or feature lacks one.
+Why: The user wants to compare runs and understand every term without looking it up elsewhere. Keeping definitions in one module means hover text and the Glossary page can't drift apart, and new features are covered automatically. Rebuilding curves from saved predictions avoids refitting (which would count as new trials).
+
 ## 2026-12-10: Verdict: fundamentals give no clear improvement at the 4-week horizon
 Asked: Did the fundamental features improve the models, by the rule fixed before the runs?
 Chose: No clear improvement. The ensemble with fundamentals beat the price-only ensemble on IC t (1.76 vs 1.74) and Sharpe (0.76 vs 0.73), but its deflated Sharpe at 20 trials is 0.49, below the 0.55 bar. The fundamental features and code stay (they cost nothing to keep and help the MLP and LightGBM slightly); the price-only ensemble remains the reference result.
