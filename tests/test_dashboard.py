@@ -174,3 +174,30 @@ def test_axes_have_room_and_time_charts_show_dates():
     assert charts.multi_line_chart({"a": s}, "t", "y").layout.xaxis.type == "date"
     bars = charts.signed_bar_chart(pd.Series({2019: 0.1}), "t", "IC")
     assert bars.layout.xaxis.type != "date"  # year categories stay categories
+
+
+def test_missing_values_show_as_a_dash_not_none():
+    from trading.dashboard.ui import styled
+
+    df = pd.DataFrame(
+        {
+            "run": ["SPY (buy and hold)", "ols"],
+            "ic_mean": [np.nan, 0.0133],
+            "years_positive": [None, "3/6"],
+            "max_drawdown": [-0.338, -0.3812],
+        }
+    )
+    html = styled(df).to_html()
+    assert "None" not in html and "nan" not in html
+    assert html.count("—") == 2
+    assert "-33.8%" in html and "-38.1%" in html and "+0.0133" in html
+
+
+def test_detail_shows_an_ensembles_feature_set_from_its_members(tmp_path, monkeypatch):
+    make_run(tmp_path, "mlp_fund", model="mlp", n_trials=1, features="all")
+    make_run(tmp_path, "ens", model="ensemble:mean", sharpe=2.0, n_trials=2, members=["mlp_fund"])
+    monkeypatch.setenv("TRADING_EXPERIMENTS_DIR", str(tmp_path))
+    at = AppTest.from_string("from trading.dashboard import detail\ndetail.render()")
+    at.run(timeout=60)
+    assert at.selectbox[0].value == "ens"  # best Sharpe first
+    assert "features: all" in at.caption[0].value

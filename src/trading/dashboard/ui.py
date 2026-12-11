@@ -5,34 +5,51 @@ import streamlit as st
 
 from trading.dashboard.data import label, tip
 
-PERCENT = {"cagr", "volatility", "max_drawdown", "spread", "ic_hit_rate", "return"}
+MISSING = "—"
+ONE_DP_PERCENT = {"cagr", "volatility", "max_drawdown", "ic_hit_rate", "return"}
+TWO_DP_PERCENT = {"spread"}
 TWO_DP = {"sharpe", "sharpe_low", "sharpe_high", "excess_sharpe", "dsr", "ic_t", "hurdle_sharpe"}
 FOUR_DP = {"ic_mean"}
 
 
-def column_config(columns, extra_help: dict[str, str] | None = None) -> dict:
-    """Header label, hover definition and number format for every known column."""
-    cfg = {}
+def formats(columns) -> dict[str, str]:
+    """Display format per known column (unknown columns are shown as they are)."""
+    out = {}
     for c in columns:
-        h = (extra_help or {}).get(c) or tip(c)
-        name = label(c)
-        if c in PERCENT:
-            cfg[c] = st.column_config.NumberColumn(name, help=h, format="percent")
+        if c in ONE_DP_PERCENT:
+            out[c] = "{:.1%}"
+        elif c in TWO_DP_PERCENT:
+            out[c] = "{:.2%}"
         elif c in TWO_DP:
-            cfg[c] = st.column_config.NumberColumn(name, help=h, format="%.2f")
+            out[c] = "{:.2f}"
         elif c in FOUR_DP:
-            cfg[c] = st.column_config.NumberColumn(name, help=h, format="%+.4f")
+            out[c] = "{:+.4f}"
         elif c == "annual_turnover":
-            cfg[c] = st.column_config.NumberColumn(name, help=h, format="%.1fx")
+            out[c] = "{:.1f}x"
         elif c == "trials_at_run":
-            cfg[c] = st.column_config.NumberColumn(name, help=h, format="%d")
-        else:
-            cfg[c] = st.column_config.Column(name, help=h or None)
-    return cfg
+            out[c] = "{:.0f}"
+    return out
+
+
+def styled(df: pd.DataFrame):
+    """The table with number formats applied and missing values shown as a dash."""
+    return df.style.format(formats(df.columns), na_rep=MISSING).format(
+        na_rep=MISSING, subset=[c for c in df.columns if c not in formats(df.columns)]
+    )
+
+
+def column_config(columns, extra_help: dict[str, str] | None = None) -> dict:
+    """Header label and hover definition for every column."""
+    return {
+        c: st.column_config.Column(label(c), help=((extra_help or {}).get(c) or tip(c)) or None)
+        for c in columns
+    }
 
 
 def table(df: pd.DataFrame, extra_help: dict[str, str] | None = None, **kw) -> None:
-    st.dataframe(df, column_config=column_config(df.columns, extra_help), hide_index=True, **kw)
+    st.dataframe(
+        styled(df), column_config=column_config(df.columns, extra_help), hide_index=True, **kw
+    )
 
 
 def metric(col, key: str, value, fmt: str = "{:.2f}", caption: str | None = None) -> None:

@@ -336,6 +336,21 @@ def _transform_note(transforms) -> str:
     return ", then ".join(notes)
 
 
+def _weeks(n: int) -> str:
+    return "1 week" if n == 1 else f"{n} weeks"
+
+
+def _momentum_text(lookback: int, skip: int) -> str:
+    """Plain wording for the momentum feature's settings."""
+    if skip == 0:
+        return f"Return over the last {_weeks(lookback)} (adjusted for splits and dividends)."
+    text = f"Return from {_weeks(lookback)} ago to {_weeks(skip)} ago"
+    text += f", skipping the latest {_weeks(skip)}"
+    if (lookback, skip) == (52, 4):
+        text += ": classic 12-1 month momentum"
+    return text + "."
+
+
 def feature_terms(specs) -> dict[str, Term]:
     """A Term for every configured feature (trading.modeling.features.FeatureSpec list)."""
     from trading.modeling.features import FEATURES
@@ -352,9 +367,12 @@ def feature_terms(specs) -> dict[str, Term]:
                     unused.append(f"{k}={v}")
                 continue
             if isinstance(v, int) and k in WEEK_PARAMS:
+                doc = doc.replace(f"`{k}`-week", f"{v}-week")  # "a 40-week average"
                 unit = f"{v} week" if v == 1 else f"{v} weeks"
                 doc = doc.replace(f"`{k}` weeks", unit).replace(f"`{k}`", unit)
             doc = doc.replace(f"`{k}`", str(v))
+        if spec.fn == "momentum":
+            doc = _momentum_text(int(params["lookback"]), int(params.get("skip", 0)))
         parts = [doc]
         if unused:
             parts.append(f"Settings: {', '.join(unused)}.")

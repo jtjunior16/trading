@@ -33,7 +33,9 @@ def render() -> None:
     if run is None:
         return
     s = run.summary
-    row = ex.leaderboard([run]).iloc[0]
+    # From the full leaderboard: an ensemble's feature set comes from its members' runs.
+    full = ex.leaderboard(data.runs())
+    row = full[full["run"] == run.name].iloc[0]
     st.caption(
         f"Model `{row['model']}` · features: {row['feature_set']} · {row['kind']} · "
         f"portfolio {row['start']} to {row['end']}"
