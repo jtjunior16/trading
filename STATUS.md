@@ -2,7 +2,7 @@
 _Last saved: 2026-12-10 · Updated in every PR (universal-rules §4); /project-format-toolkit:save-state rewrites it at shutdown if it changed since the last PR._
 
 ## Where things stand
-The backtest (#5-#12) and modeling (#13-#19) roadmaps are done; the modeling result was a faint price-based signal (docs/modeling-results.md). The fundamentals roadmap is done (#20-#22): the verdict, by a rule fixed before the runs, is no clear improvement at the 4-week horizon (ensemble IC t 1.76 vs 1.74, Sharpe 0.76 vs 0.73, but deflated Sharpe 0.49 after 20 trials); see docs/modeling-results.md. Now building a model-comparison dashboard: the experiment store is in (#23); next, the Streamlit app.
+The backtest (#5-#12) and modeling (#13-#19) roadmaps are done; the modeling result was a faint price-based signal (docs/modeling-results.md). The fundamentals roadmap is done (#20-#22): the verdict, by a rule fixed before the runs, is no clear improvement at the 4-week horizon (ensemble IC t 1.76 vs 1.74, Sharpe 0.76 vs 0.73, but deflated Sharpe 0.49 after 20 trials); see docs/modeling-results.md. A model-comparison dashboard is in (#23-#24): `uv run streamlit run app/dashboard.py`. Next: choose the next research roadmap (see Open questions).
 - Bars (#7): `daily_bars` holds raw and adjusted daily bars, 2016-01-04 to 2026-12-04, from Alpaca's SIP feed, for 35 ETFs and 725 of the 727 S&P 500 members since 2016 (1.7M rows per adjustment). Loader: `uv run --env-file .env python -m trading.load_bars` (full reload, ~6 min; needs `sp500_membership` loaded first). Member bars are stitched to predecessor tickers (`sp500.predecessor_tickers` + `ticker_renames`) and bounded to runs overlapping membership plus 63 sessions (`trading.stock_bars`). Member price coverage >= 98.6% every day. Alpaca's broken spin-off adjustments are repaired at load (`repair_spinoffs`: that day's adjusted return set to zero).
 - Backtest engine (#5): `trading.backtest.run_backtest(prices, weights, tradable=, delist_returns=, cost_bps=5)`, `trading.data.load_prices`, `trading.metrics.summarize`. One-day execution lag, point-in-time tradable mask, delisting exits (-30% default; `delist_returns` as a dict or Series, #9), gaps carried.
 - S&P 500 membership (#6): `uv run --env-file .env python -m trading.load_sp500` rebuilds it from Wikipedia into `sp500_changes` and `sp500_membership` (periods [start, end)). 727 tickers were members at some point since 2016; 503-507 members on every business day; no anomalies since 2016. `trading.sp500.membership_mask(periods, dates)` gives the engine's `tradable` table. Renames live in `config.yaml` under `sp500.ticker_renames`.
@@ -20,13 +20,14 @@ The backtest (#5-#12) and modeling (#13-#19) roadmaps are done; the modeling res
 - Fundamental features (#21): `trading.fundamentals` builds weekly point-in-time tables (TTM flows from derived quarters, latest balance-sheet values, split-adjusted market cap; a value is usable the day after it was filed); 16 features in `trading.modeling.features` plus 5 sector-neutral versions (`neutral: sector`); `sector` column = Fama-French 12 industry from SIC (`trading.sectors`). Dataset now 52 features, rebuild ~95 s. Train-row sanity IC: quality slightly positive, value negative in 2016-2024, nothing beats reversal.
 - Fundamental models (#22): `run.py --features all|price|fundamental` (price = the original 31 price/market features) and `--sector` (LightGBM takes the FF12 label as a category); `ensemble.py --name`. With fundamentals: MLP IC +0.025 (t 1.72), LightGBM+sector +0.022 (1.33), ensemble +0.026 (t 1.76), 18.1% / Sharpe 0.76; fundamentals-only composite -0.006. 20 trials so far.
 - Experiment store (#23): every run folder now has `curves.parquet` (daily returns: model, SPY, momentum); `python -m trading.modeling.rebuild` recreates missing curves from saved predictions. `trading.modeling.experiments` loads runs into a leaderboard, yearly IC, deciles, curves, prediction correlations and the trial state. `trading.glossary` defines every metric, term and feature (hover text + glossary).
+- Dashboard (#24): `uv run streamlit run app/dashboard.py` (local, opens at localhost:8501). Pages: Leaderboard, Model detail, Compare, Features, Integrity, Glossary; hover any column header or metric title for its definition. Reads data/processed/experiments/ on each load, so new runs appear on refresh.
 - Full refresh order: `load_sp500` -> `load_bars` -> `load_corporate_actions` -> `load_fundamentals` -> `trading.modeling.dataset`.
 - Postgres runs in Docker (`docker compose up -d` / `down`). Docker Desktop must be running first.
 
 ## Roadmap (agreed order; keep surfacing it)
-Dashboard roadmap (agreed 2026-12-10):
+Dashboard roadmap, done (agreed 2026-12-10):
 1. ✓ Experiment store: saved curves, rebuild, loader, glossary (#23).
-2. ▶ Streamlit dashboard: leaderboard, model detail, compare, features, integrity; hover definitions on every term and a Glossary page.
+2. ✓ Streamlit dashboard: leaderboard, model detail, compare, features, integrity, glossary; hover definitions on every term (#24).
 
 Fundamentals roadmap, done (agreed 2026-12-10):
 1. ✓ SEC EDGAR fundamentals: CIK map, first-reported values, SIC codes (#20).
@@ -47,7 +48,7 @@ Modeling roadmap, done (agreed 2026-12-10; weekly, 4-week ranked target, S&P 500
 Sector history: now covered by SIC codes from EDGAR (#20); used in the fundamentals roadmap.
 
 ## Open questions
-- After the dashboard, research options: (1) a 12-week horizon / holding period, where slow fundamental signals can count and turnover falls; (2) paper-trade the best ensemble on Alpaca for a fresh out-of-sample check; (3) more data (analyst revisions, earnings-announcement timing).
+- Next research roadmap (not yet agreed). Options: (1) a 12-week horizon / holding period, where slow fundamental signals can count and turnover falls; (2) paper-trade the best ensemble on Alpaca for a fresh out-of-sample check; (3) more data (analyst revisions, earnings-announcement timing).
 - The test set (2025-01 to 2026-12) is spent. New variants are judged on 2019-2024 walk-forward validation with the deflated Sharpe counting all trials (20 so far); a fresh test needs new data (e.g. 2027 onward, or paper trading).
 - Add RSP to the ETF list so the equal-weight check is part of every run (needs a bar reload).
 - Known data gaps (Alpaca has no bars): Paramount before 2025-08, TechnipFMC before 2017, old Alcoa Jan-Oct 2016, Sandisk 2016, QuintilesIMS 2017, SunTrust, TECO. Acceptable for now; revisit if a strategy is sensitive to them.

@@ -1,6 +1,15 @@
 # Decisions
 _Newest first. One entry per decision: what was asked, what we chose, why. Never edit old entries. Add a new one that supersedes them._
 
+## 2026-12-10: Dashboard design: six pages, fixed colour roles, hover definitions everywhere
+Asked: How should the model-comparison dashboard look and behave?
+Chose:
+- Streamlit + Plotly, local only (`uv run streamlit run app/dashboard.py`). Pages: Leaderboard, Model detail, Compare (2-4 runs), Features, Integrity, Glossary. Page code lives in `trading.dashboard` (one module per page with `render()`); `app/dashboard.py` only wires navigation.
+- Colour by role, the same everywhere: model / first run blue, momentum orange, SPY grey reference; compared runs take the categorical slots in fixed order (blue, orange, aqua, yellow; at most 4). Signed values (IC, correlation) use a diverging blue/red scale with a grey zero. Palette: the data-viz skill's validated reference values, with its dark steps when Streamlit is in dark mode.
+- Every table header and metric title shows its glossary definition on hover; feature rows carry their definition; every chart has hover values and a collapsed data table under it, so no number is hover-only.
+- Validation trials, reproduction checks and the test-set run are separate views of the leaderboard, never mixed in one table; SPY and momentum appear as reference rows over the same dates.
+Why: Fixed colour roles let the eye carry meaning between pages; validation and test numbers cover different dates and mean different things. The palette validator script couldn't run here (no Node.js), so the palette's documented, pre-validated slots are used unchanged.
+
 ## 2026-12-10: Model-comparison dashboard: local Streamlit app on an experiment store, with a glossary
 Asked: How should models and validation results be compared visually, with definitions of terms like IC and Sharpe on hand?
 Chose:
